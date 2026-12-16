@@ -235,6 +235,7 @@ let systemDisplay = null;
 let editing = null;
 let screenNeedsCheck = false;
 let displayRequest = 0;
+let lookupResult;
 const screenSignature = () => screen.width + '×' + screen.height + ':' + String(screen.isExtended);
 let lastScreen = screenSignature();
 let lastDpr = devicePixelRatio;
@@ -1450,7 +1451,7 @@ function renderMonitor() {
     profilePicker.replaceChildren(new Option(tr('系统自动识别'), 'auto'),
       ...state.profiles.map(profile => new Option(profile.label, profile.id)));
   }
-  const autoLabel = [tr('系统自动识别'), systemDisplay?.model || systemDisplay?.modelCode].filter(Boolean).join(' · ');
+  const autoLabel = [tr('系统自动识别'), systemDisplay?.model, systemDisplay?.modelCode].filter(Boolean).join(' · ');
   if (profilePicker.options[0].text !== autoLabel) profilePicker.options[0].text = autoLabel;
   profilePicker.value = state.profile;
   const profile = selectedProfile();
@@ -1465,8 +1466,8 @@ function renderMonitor() {
   } else {
     const fields = [[tr('当前依据'), spec.calibration ? tr('已校准 · 实体尺') : tr('规格估算')]];
     if (density) note.title = tr('生效比例') + ' ' + density.toFixed(4) + tr(' CSS 像素 / 毫米');
-    if (width) fields.push([tr('规格可视区域'), width.toFixed(3) + ' × ' +
-      (spec.heightMm || width * spec.heightPx / spec.widthPx).toFixed(3) + ' mm'],
+    if (width) fields.push([tr('规格可视区域'), Number(width.toFixed(3)) + ' × ' +
+      Number((spec.heightMm || width * spec.heightPx / spec.widthPx).toFixed(3)) + ' mm'],
       [tr('输出分辨率'), spec.widthPx + ' × ' + spec.heightPx]);
     for (const [key,value] of fields) {
       const row = document.createElement('span');
@@ -1491,7 +1492,38 @@ async function refreshDisplay() {
   try {
     const res = await fetch('/api/display');
     const info = res.ok ? await res.json() : null;
-    if (request === displayRequest) systemDisplay = info?.modelCode ? info : null;
+    if (request !== displayRequest) return;
+    systemDisplay = info?.modelCode ? info : null;
+    lookupResult = null;
+    if (systemDisplay && !screen.isExtended) {
+      const previous = state.confirmedDisplay;
+      // Keep prior consent for the same output when only cm rounding changed.
+      if (info.source === 'edid' && previous && previous !== displayIdentity(info)) {
+        try {
+          const [id,w,h,x,y] = JSON.parse(previous);
+          if (id === info.modelCode && x === info.widthPx && y === info.heightPx &&
+              Math.abs(w-info.widthMm)<=10 && Math.abs(h-info.heightMm)<=10) {
+            state.confirmedDisplay = displayIdentity(info);
+            remember();
+          }
+        } catch {}
+      }
+      lookupResult = {status:'pending'};
+      if (info.source === 'edid' || !state.confirmedDisplay) render();
+      try {
+        const response = await fetch('/api/display?lookup');
+        const data = await response.json();
+        if (request !== displayRequest) return;
+        if (displayIdentity(data.monitor) !== displayIdentity(info)) throw Error();
+        lookupResult = data.result;
+        if (lookupResult.status === 'verified' && info.source !== 'edid' && state.confirmedDisplay !== displayIdentity(info)) {
+          systemDisplay = {...info, widthMm:lookupResult.widthMm,heightMm:lookupResult.heightMm,source:'vendor'};
+        }
+      } catch {
+        if (request !== displayRequest) return;
+        lookupResult = {status:'manual'};
+      }
+    }
   } catch {
     if (request === displayRequest) systemDisplay = null;
   }
@@ -1788,28 +1820,42 @@ element('project').addEventListener('submit', event => {
   setError('address-error', url ? '' : tr('请输入有效的网址，例如 http://localhost:5173 或 example.com。'), addressInput);
 });
 
-const neoG8Specifications = 'https://www.samsung.com/au/monitors/gaming/odyssey-neo-g8-g85nb-32-inch-ls32bg852nexxy/';
+
 
 function renderDetectedDisplay() {
   const detected = element('detected-display');
   detected.hidden = !systemDisplay;
-  if (!systemDisplay) return;
+  if (!systemDisplay) {
+    const fallback = document.createElement('a');
+    fallback.href = 'https://www.google.com/search?q=monitor+model+active+display+area+mm';
+    fallback.target = '_blank';
+    fallback.rel = 'noopener noreferrer';
+    fallback.textContent = tr('手动搜索 ↗');
+    element('auto-note').append(' ', fallback);
+    return;
+  }
   const info = systemDisplay;
-  const width = monitorWidth(info);
-  const size = width && info.heightMm ? width.toFixed(3) + ' × ' + info.heightMm.toFixed(3) + tr(' 毫米')
+  const width = info.widthMm;
+  const size = width && info.heightMm ? width + ' × ' + info.heightMm + tr(' 毫米')
     : width ? tr('可视宽 ') + width.toFixed(3) + tr(' 毫米') : tr('未读到可用的实物尺寸');
+  const sourceLabel = info.source === 'vendor' ? tr('厂商规格') : info.source === 'edid' ? tr('EDID（毫米级）') : tr('Windows 上报（厘米级）');
   element('detected-model').textContent = info.model || info.modelCode;
   element('detected-spec').textContent = [size, info.widthPx && info.heightPx ? info.widthPx + ' × ' + info.heightPx + tr(' 像素') : '',
-    info.source === 'vendor' ? tr('厂商规格') : tr('Windows 上报（厘米级）')].filter(Boolean).join(' · ');
+    sourceLabel].filter(Boolean).join(' · ');
   const confirm = element('confirm-display');
   confirm.hidden = !canUseDetectedDisplay();
   const confirmed = state.profile === 'auto' && displaySpec() === info;
   confirm.textContent = confirmed ? tr('已采用此尺寸') : tr('使用这个尺寸');
   confirm.hidden ||= confirmed;
   element('detected-model').hidden = state.profile === 'auto';
-  if (confirmed) element('detected-spec').textContent = info.source === 'vendor' ? tr('厂商规格') : tr('Windows 上报（厘米级）');
-  element('vendor-lookup').href = info.modelCode === 'SAM7257' ? neoG8Specifications
-    : 'https://www.google.com/search?q=' + encodeURIComponent((info.model || info.modelCode) + ' ' + info.modelCode + ' manufacturer official active display size');
+  if (confirmed) element('detected-spec').textContent = sourceLabel;
+  const link = element('vendor-lookup');
+  const status = lookupResult?.status;
+  link.href = lookupResult?.url || 'https://www.google.com/search?q=' + encodeURIComponent((info.model || '') + ' ' + info.modelCode + ' manufacturer official active display size');
+  link.textContent = lookupResult?.url ? tr('查厂商规格 ↗') : tr('手动搜索 ↗');
+  const label = status === 'pending' ? tr('正在核对规格…') : status === 'series' ? tr('仅匹配系列，沿用本机尺寸') :
+    status === 'manual' ? tr('未核实官网尺寸') : '';
+  if (label) element('detected-spec').textContent += ' · ' + label;
 }
 const warning = element('switch-warning');
 element('keep-scale').onclick = () => warning.hidden = true;

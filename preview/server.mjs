@@ -1,3 +1,4 @@
+import { resolveSpecs } from './monitor-lookup.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { readLocalDisplay } from './display.mjs';
@@ -196,7 +197,13 @@ const server = createServer(async (req, res) => {
     if (pathname === '/api/display') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
       if (req.headers['sec-fetch-site'] === 'cross-site') return res.writeHead(403).end();
-      const data = req.method === 'HEAD' ? undefined : JSON.stringify(await readLocalDisplay());
+      const monitor = req.method === 'HEAD' ? undefined : await readLocalDisplay();
+      if (monitor && parsedUrl.searchParams.has('lookup')) {
+        if (req.headers['sec-fetch-site'] !== 'same-origin') return res.writeHead(403).end();
+        const result = await resolveSpecs(monitor);
+        return res.writeHead(200, {...security,'Content-Type':'application/json'}).end(JSON.stringify({monitor,result}));
+      }
+      const data = JSON.stringify(monitor);
       return res.writeHead(200, { ...security, 'Content-Type': 'application/json' }).end(data);
     }
     const asset = assets.get(pathname);

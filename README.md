@@ -29,6 +29,8 @@ On the canvas, scroll vertically, hold Shift to scroll horizontally, or Ctrl (Cm
 
 ## Sync and privacy
 
+On Windows with one active display, the tool reads EDID timing dimensions first. Missing dimensions or an incomplete model can trigger requests to supported manufacturers and a Bing query using the model or product code. No serial numbers, raw EDID or project URLs are sent for lookup. Series matches do not override local dimensions. Use manual profiles or ruler calibration for ambiguous displays.
+
 Matching local pages sync scrolling, navigation, clicks and ordinary input by default. Switch sync off before testing actions with side effects. External sites open directly if embedding is allowed. To sync a test origin you control, stop the tool with Ctrl+C and restart it with
 
 ```sh

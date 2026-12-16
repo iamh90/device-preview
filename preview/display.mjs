@@ -1,3 +1,4 @@
+import { localSize } from './monitor-lookup.mjs';
 import { execFile } from 'node:child_process';
 
 // Only associate physical dimensions with the video mode when one monitor
@@ -23,13 +24,22 @@ $mode = if ($modes.Count -eq 1) { $modes[0] }
 $widthMm = 10 * $panel.MaxHorizontalImageSize
 $heightMm = 10 * $panel.MaxVerticalImageSize
 $source = 'windows'
-# Official active area: Samsung Odyssey Neo G8, verified SAM7257 panel.
-if ($monitorId -eq 'SAM7257') {
-  $widthMm = 697.306
-  $heightMm = 392.234
-  $model = 'Samsung Odyssey Neo G8'
-  $source = 'vendor'
-}
+# Extract only the physical sizes in detailed timings, not serial descriptors.
+$timings = @()
+try {
+  $reader = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorDescriptorMethods |
+    Where-Object { $_.Active -and $_.InstanceName -eq $instance } | Select-Object -First 1
+  $a = (Invoke-CimMethod -InputObject $reader -MethodName WmiGetMonitorRawEEdidV1Block -Arguments @{BlockId=[byte]0}).BlockContent
+  if ($a.Count -eq 128 -and ($a[0..7] -join ',') -eq '0,255,255,255,255,255,255,0' -and (($a | Measure-Object -Sum).Sum % 256) -eq 0) {
+    foreach ($i in 54,72,90,108) {
+      if ($a[$i] -or $a[$i+1]) {
+        $w = [int]$a[$i+12] + ([int]$a[$i+14] -band 240)*16
+        $h = [int]$a[$i+13] + ([int]$a[$i+14] -band 15)*256
+        if ($w -and $h) { $timings += ,@($w,$h) }
+      }
+    }
+  }
+} catch { }
 if ($mode -and $widthMm -gt 0 -and $heightMm -gt 0) {
   $panelRatio = $widthMm / $heightMm
   $modeRatio = $mode.CurrentHorizontalResolution / $mode.CurrentVerticalResolution
@@ -39,6 +49,7 @@ if ($mode -and $widthMm -gt 0 -and $heightMm -gt 0) {
   }
 }
 [pscustomobject]@{
+  timings = $timings
   model = $model
   modelCode = $monitorId
   source = $source
@@ -46,7 +57,7 @@ if ($mode -and $widthMm -gt 0 -and $heightMm -gt 0) {
   heightMm = $(if ($heightMm -gt 0) { $heightMm })
   heightPx = $mode.CurrentVerticalResolution
   widthPx = $mode.CurrentHorizontalResolution
-} | ConvertTo-Json -Compress
+} | ConvertTo-Json -Depth 4 -Compress
 `;
 
 let pending;
@@ -63,8 +74,7 @@ export function readLocalDisplay() {
         try {
           const data = JSON.parse(stdout.trim());
           if (data?.modelCode) {
-            const { widthMm, heightMm, widthPx, heightPx, model, modelCode, source } = data;
-            return resolve({ widthMm, heightMm, widthPx, heightPx, model, modelCode, source });
+            return resolve(localSize(data));
           }
         } catch { /* Use saved settings if Windows cannot identify a display. */ }
         resolve(null);
