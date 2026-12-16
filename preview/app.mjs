@@ -571,7 +571,7 @@ function mixedProjects() {
 function syncAddressActions() {
   element('mixed').hidden = !mixedProjects();
   element('direct-note').hidden = !state.syncEnabled || ![...tiles.values()].some(t => tileUrl(t) && !proxyPathFor(tileUrl(t)));
-  element('project').querySelector('[type=submit]').textContent = mixedProjects() ? tr('全部打开') : tr('打开');
+  element('project').querySelector('[type=submit]').textContent = tr('全部打开');
   clearAddressButton.hidden = !address && !addressInput.value.trim();
   reloadPreviewButton.hidden = ![...tiles.values()].some(tileUrl);
   element('external').hidden = !address;
@@ -589,6 +589,14 @@ function syncAddressActions() {
   }
 }
 
+function openOnTile(tile, url) {
+  activateTile(tile);
+  workspace.frames.get(tile.key).url = url;
+  setTileAddress(tile);
+  rememberWorkspace();
+  syncAddressActions();
+}
+
 function renderEmptyQuick(tile) {
   const entries = readCollections().slice(0, 3);
   tile.emptyQuick.hidden = !entries.length;
@@ -597,16 +605,7 @@ function renderEmptyQuick(tile) {
     button.type = 'button';
     button.textContent = entry.label;
     button.title = entry.url;
-    button.addEventListener('click', () => {
-      activateTile(tile);
-      if (!address) openProject(entry.url);
-      else {
-        workspace.frames.get(tile.key).url = entry.url;
-        setTileAddress(tile);
-        rememberWorkspace();
-        syncAddressActions();
-      }
-    });
+    button.addEventListener('click', () => openOnTile(tile, entry.url));
     return button;
   }));
 }
@@ -786,6 +785,10 @@ function isStatusBarShown(tile, settings, device) {
 function setTileAddress(tile, reload = false) {
   const url = tileUrl(tile);
   tile.empty.hidden = Boolean(url);
+  if (url) {
+    tile.urlForm.reset();
+    tile.urlForm.querySelector('.error').hidden = true;
+  }
   tile.frame.hidden = !url;
   tile.error.hidden = true;
   tile.autoHint = { fullscreen: false, hasBuiltinStatusBar: false, tone: 'light' };
@@ -795,7 +798,10 @@ function setTileAddress(tile, reload = false) {
     tile.errorLink.href = url;
     const frameSrc = state.syncEnabled ? proxyUrlFor(url) : url;
     if (reload || tile.frame.src !== frameSrc) tile.frame.src = frameSrc;
+    // Empty previews need no child document for browser inspectors to visit.
+    if (!tile.frame.parentNode) tile.viewportHost.append(tile.frame);
   } else {
+    tile.frame.remove();
     tile.errorLink.removeAttribute('href');
     if (tile.frame.hasAttribute('src')) tile.frame.removeAttribute('src');
   }
@@ -849,7 +855,7 @@ function makeTile(key) {
     desktopUrl: select('.dc-url'),
     viewportHost: select('.viewport-host'),
     empty: select('.empty'),
-    emptyFocus: select('.empty-focus'),
+    urlForm: select('.device-url'),
     emptySize: select('.empty-size'),
     emptyQuick: select('.empty-quick'),
     zoomHud: select('.zoom-hud'),
@@ -868,7 +874,6 @@ function makeTile(key) {
     currentLiveUrl: null,
   };
   frame.addEventListener('error', () => { if (tileUrl(tile)) tile.error.hidden = false; });
-  tile.viewportHost.append(frame);
   const actions = select('.frame-actions');
   const extra = select('.tile-options');
   bindFly(select('.tile-more'), extra);
@@ -884,9 +889,19 @@ function makeTile(key) {
   };
   root.addEventListener('pointerdown', () => activateTile(tile), true);
   root.addEventListener('focusin', () => activateTile(tile));
-  tile.emptyFocus.addEventListener('click', () => {
-    addressInput.focus();
-    addressInput.select();
+  const field = tile.urlForm.elements.url;
+  const error = tile.urlForm.querySelector('.error');
+  field.addEventListener('input', () => { error.hidden = true; });
+  tile.urlForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const url = savedUrl(field.value);
+    if (!url) {
+      error.textContent = tr('请输入有效的网址。');
+      error.hidden = false;
+      field.focus();
+      return;
+    }
+    openOnTile(tile, url);
   });
   select('.change-project').addEventListener('click', event => {
     event.preventDefault();
@@ -962,20 +977,21 @@ function makeTile(key) {
   }, { passive: false });
 
   tile.frameSpace.addEventListener('pointerdown', event => {
-    const axis = event.target.dataset?.resize;
+    const axis = event.target.closest('[data-resize]')?.dataset.resize;
     if (!axis || tile.drag || event.button !== 0 || !tile.metrics) return;
     event.preventDefault();
     activateTile(tile);
     // Capture before the first move can leave the narrow edge. Keep the
     // original target so clicks and double-clicks still reach the handle.
     try { event.target.setPointerCapture(event.pointerId); } catch { /* Pointer already released */ }
+    tile.frameSpace.addEventListener('pointermove', moveDrag);
     tile.drag = {
       id: event.pointerId, axis, x: event.clientX, y: event.clientY,
       scrollX: stage.scrollLeft, scrollY: stage.scrollTop, moved: false,
       origin: tile.metrics.position, scale: tile.metrics.canvasScale,
     };
   });
-  tile.frameSpace.addEventListener('pointermove', event => {
+  function moveDrag(event) {
     const drag = tile.drag;
     if (!drag || drag.id !== event.pointerId) return;
     const dx = (event.clientX - drag.x + stage.scrollLeft - drag.scrollX) / canvasZoom;
@@ -1001,11 +1017,12 @@ function makeTile(key) {
       showZoomHud(tile, percent, device.layout, true);
     }
     scheduleRender();
-  });
+  }
   const endDrag = event => {
     const drag = tile.drag;
     if (!drag || drag.id !== event.pointerId) return;
     tile.drag = null;
+    tile.frameSpace.removeEventListener('pointermove', moveDrag);
     root.classList.remove('is-dragging');
     if (drag.axis !== 'move' && drag.moved) hideZoomHud(tile);
     if (drag.moved) {
@@ -1159,7 +1176,7 @@ function renderTile(tile, activeKey) {
 function renderFooter(tile, spec, density) {
   singleFooter.hidden = !tile;
   if (!tile) {
-    toggleCatalogButton.before(arrangeBoardButton);
+    singleDevice.after(arrangeBoardButton);
     return;
   }
   const { device, rotated, zoom, active, percent, canFull } = tile.metrics;
@@ -1190,9 +1207,10 @@ function renderFooter(tile, spec, density) {
   if (!multi && singleActual.parentElement === global) {
     singleHandheld.before(singleActual);
     singleHandheld.after(singleFit);
-    toggleCatalogButton.before(arrangeBoardButton);
+    singleDevice.after(arrangeBoardButton);
   }
   global.hidden = !multi;
+  arrangeBoardButton.textContent = multi ? tr('排列全部') : tr('位置复位');
   singleFooter.classList.toggle('multi', multi);
   singleFit.textContent = multi ? tr('全部适应') : tr('适应窗口');
   if (multi) {
@@ -1759,10 +1777,7 @@ function openDeviceProject(tile, anchor) {
 function applyDeviceProject(url) {
   const tile = tiles.get(deviceProjectKey);
   if (!tile) return;
-  workspace.frames.get(tile.key).url = url;
-  setTileAddress(tile);
-  rememberWorkspace();
-  syncAddressActions();
+  openOnTile(tile, url);
   const anchor = deviceProjectAnchor;
   closeDeviceProject();
   anchor?.focus({ preventScroll: true });

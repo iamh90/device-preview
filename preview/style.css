@@ -602,7 +602,7 @@ button.primary:hover:not(:disabled) {
   pointer-events: none;
   box-shadow: var(--shadow-pop);
 }
-.tile:not(.is-dragging):has([data-resize="move"]:hover, [data-resize="move"]:focus-visible, .frame-actions:hover, .frame-actions:focus-within) .frame-actions,
+.tile:hover .frame-actions, .tile:focus-within .frame-actions, .tile.is-dragging .frame-actions,
 .tile.show-actions:not(.is-dragging) .frame-actions,
 .tile:has(.change-project[aria-expanded="true"]) .frame-actions { visibility: visible; }
 #device-project-menu {
@@ -667,20 +667,11 @@ button.primary:hover:not(:disabled) {
   background: #e9eef4;
   color: #475569;
 }
-.empty-focus {
-  min-height: 30px;
-  padding: 4px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 7px;
-  background: #ffffff;
-  color: #1e293b;
-  font-size: 12px;
-  font-weight: 600;
-}
-.empty-focus:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
-}
+.device-url {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;width:min(260px,100%);align-items:center}
+.device-url strong,.device-url .error {grid-column:1/-1;font-size:12px}
+.device-url input {width:100%;min-width:0}
+.device-url button,.device-url input {font-size:12px;padding:5px 8px;min-height:32px}
+.empty {grid-template-columns:minmax(0,1fr)}
 .empty-size { font: 11px/1.4 var(--mono); color: #475569; }
 .empty-quick {
   display: flex;
@@ -1144,7 +1135,7 @@ iframe {
   color-scheme: normal;
 }
 
-/* 上边框移动设备，侧边、底边和下角等比缩放。 */
+/* 移动按钮负责定位，侧边、底边和下角等比缩放。 */
 .frame-edge {
   position: absolute;
   z-index: 3;
@@ -1163,27 +1154,10 @@ iframe {
 }
 .frame-edge[data-resize="bottom-left"] { bottom: -6px; left: -6px; cursor: nesw-resize; transform: scaleY(-1); }
 .frame-edge[data-resize="bottom-right"] { bottom: -6px; right: -6px; cursor: nwse-resize; transform: scale(-1); }
-.frame-edge[data-resize="move"] {
-  z-index: 5;
-  top: -6px;
-  left: -6px;
-  right: -6px;
-  width: auto;
-  height: var(--edge-y, 14px);
-  min-height: 12px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  cursor: grab;
-}
-.frame-edge[data-resize="move"]:active { cursor: grabbing; }
-.frame-edge[data-resize="move"]:focus-visible { outline: none; }
-.frame-edge[data-resize="move"]:focus-visible + .frame-actions .change-project {
-  outline: 2px solid var(--accent-bright);
-  outline-offset: 2px;
-}
-
+.move-device {cursor:grab;touch-action:none;user-select:none}
+.move-device svg {pointer-events:none}
+.move-device:active {cursor:grabbing}
+@media (hover:none) { .tile .frame-actions {visibility:visible} }
 
 /* 当前设备的缩放与校准 */
 .canvas-zoom {
@@ -1419,6 +1393,10 @@ dialog label { display: grid; gap: 4px; margin-block: 8px; }
 #top-options,.tile-options{width:164px}
 .frame-actions .frame-badge{display:none}
 .frame-actions{gap:4px;max-width:none}
+.frame-actions:focus-within{visibility:visible}
+.frame-actions .move-device{visibility:visible;opacity:0;pointer-events:none}
+.tile:is(:hover,:focus-within,.show-actions,.is-dragging) .move-device{opacity:1;pointer-events:auto}
+@media (hover:none){.frame-actions .move-device{opacity:1;pointer-events:auto}}
 .frame-actions button{padding:3px 7px}
 .frame-actions:has(:popover-open){visibility:visible}
 .frame-actions .tile-options button,.tile-external{text-align:left;border:none;padding:7px;font-size:13px}
@@ -1459,7 +1437,7 @@ dialog label { display: grid; gap: 4px; margin-block: 8px; }
   #global-modes{width:100%;justify-content:space-between}
   .canvas-zoom button[data-zoom],.canvas-zoom .step-btn,.canvas-zoom .readout-btn{padding:3px 5px;min-height:29px;font-size:12px}
   .zoom-slider input[type=range]{min-height:30px;width:clamp(48px,15vw,110px)}
-  .catalog-panel.is-collapsed .device-search,.catalog-panel.is-collapsed #arrange-board{display:none}
+  .catalog-panel.is-collapsed .device-search{display:none}
   .url-field{padding-inline:4px}
   .icon-btn{width:22px}
   .control-row:has(#external:not([hidden])) #project{flex-basis:100%}

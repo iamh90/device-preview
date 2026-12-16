@@ -45,7 +45,7 @@
             <circle cx="8" cy="8" r="6"></circle>
             <path d="M2.2 8h11.6M8 2a8.2 8.2 0 0 1 0 12M8 2a8.2 8.2 0 0 0 0 12"></path>
           </svg>
-          <label class="sr" for="address">项目网页地址</label>
+          <label class="sr" for="address">全部设备网址</label>
           <input id="address" type="text" inputmode="url" placeholder="http://localhost:5173 或 example.com" autocomplete="off" required>
           <button id="clear-address" type="button" class="icon-btn" title="清除网址" aria-label="清除网址" hidden>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5"></path></svg>
@@ -78,7 +78,6 @@
         <label class="sr" for="device-search">筛选机型</label>
         <input id="device-search" class="device-search" type="search" placeholder="筛机型，如 Mate / iPad" autocomplete="off">
         <span id="selection-status" class="subtle" role="status"></span>
-        <button id="arrange-board" type="button" class="meta-btn" hidden>整理排列</button>
         <button id="toggle-catalog" type="button" class="meta-btn" aria-expanded="true" aria-controls="catalog-body">收起设备</button>
       </div>
     </div>
@@ -100,6 +99,7 @@
     <div id="global-modes" hidden><strong>全部设备</strong></div><div class="zoom-meta">
       <strong id="single-device" class="active-device-name"></strong>
       <span id="single-dimensions" class="dimensions"></span>
+      <button id="arrange-board" type="button" class="meta-btn" hidden>位置复位</button>
       <span id="single-note" class="size-note" role="status"></span>
     </div>
     <div class="zoom-controls">
@@ -165,7 +165,12 @@
             </div>
             <div class="viewport-host">
               <div class="empty">
-                <button type="button" class="empty-focus">输入网址开始预览</button>
+                <form class="device-url" novalidate>
+                  <strong>仅此设备</strong>
+                  <input type="text" inputmode="url" name="url" placeholder="输入网址" aria-label="仅此设备网址" autocomplete="off">
+                  <button class="primary" type="submit">打开</button>
+                  <span class="error" role="alert" hidden></span>
+                </form>
                 <span class="empty-size"></span>
                 <div class="empty-quick" hidden></div>
               </div>
@@ -182,8 +187,8 @@
       <div class="frame-edge" data-resize="bottom" aria-hidden="true"></div>
       <div class="frame-edge" data-resize="bottom-left" aria-hidden="true"></div>
       <div class="frame-edge" data-resize="bottom-right" aria-hidden="true"></div>
-      <button type="button" class="frame-edge" data-resize="move" title="拖动移动，双击居中"></button>
       <div class="frame-actions" role="group" aria-label="设备操作">
+        <button type="button" class="move-device" data-resize="move" title="拖动移动，双击居中"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg></button>
         <span class="frame-badge"></span>
         <button type="button" class="change-project" popovertarget="device-project-menu" aria-controls="device-project-menu" aria-expanded="false">更换项目 <span aria-hidden="true">▾</span></button>
         <button type="button" class="tile-refresh" aria-label="刷新当前设备" title="刷新当前设备"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>

@@ -24,7 +24,7 @@ On the canvas, scroll vertically, hold Shift to scroll horizontally, or Ctrl (Cm
 
 - **Actual size** uses your display profile. In Display, enter the visible width and output resolution or check the line against a ruler. The measurement takes priority.
 - **In hand** matches how large the phone looks at your normal viewing distance. Adjust zoom and save.
-- Drag the top edge to move a device and the sides or bottom to resize. Fit changes the zoom while preserving the CSS viewport.
+- Use the address or bookmark inside a device for that device alone. The top bar opens a page on all devices. Drag the four-way arrow above a device to move it and the sides or bottom to resize. Fit changes the zoom while preserving the CSS viewport.
 - To use as an agent skill, place the complete folder at .agents/skills/device-preview/ in a compatible project, reload skills and ask the agent to open your project with Device Preview.
 
 ## Sync and privacy
