@@ -1252,8 +1252,14 @@ function render() {
   for (const tile of tiles.values()) {
     renderTile(tile, workspace.active);
   }
-  board.style.width = workspace.fitAll ? '100%' : Math.max(stage.clientWidth, ...placed.map(rect => rect.x + Math.max(rect.width, 212) + margin)) + 'px';
-  board.style.height = workspace.fitAll ? '100%' : Math.max(stage.clientHeight, ...placed.map(rect => rect.y + rect.height + margin)) + 'px';
+  // clientWidth/Height round fractional CSS pixels. Writing them back as
+  // minimums can toggle scrollbars and retrigger the stage ResizeObserver.
+  const extent = (needed, available) =>
+    workspace.fitAll || needed <= available + 1 ? '100%' : needed + 'px';
+  const right = Math.max(0, ...placed.map(rect => rect.x + Math.max(rect.width, 212) + margin));
+  const bottom = Math.max(0, ...placed.map(rect => rect.y + rect.height + margin));
+  board.style.width = extent(right, stage.clientWidth);
+  board.style.height = extent(bottom, stage.clientHeight);
   for (const tile of tiles.values()) tile.alignActions();
   element('no-device').hidden = keys.length > 0;
   arrangeBoardButton.hidden = keys.length === 0;
