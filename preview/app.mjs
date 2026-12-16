@@ -1,0 +1,2071 @@
+import { deviceHardware, presets, previewGeometry, rotateDevice } from './devices.mjs';
+import {
+  calibrate,
+  framePositionByKey,
+  monitorWidth,
+  pixelsPerMillimetre,
+  projectUrl,
+  resizeAnchor,
+  resizeScale,
+  zoomLimits,
+} from './scale.mjs';
+
+const element = id => document.getElementById(id);
+const stage = element('stage');
+const board = element('board');
+const addressInput = element('address');
+const clearAddressButton = element('clear-address');
+const reloadPreviewButton = element('reload-preview');
+const bookmarkButton = element('bookmark-address');
+const syncToggleButton = element('sync-toggle');
+const globalStatusToggleButton = element('global-status-toggle');
+const catalogPanel = document.querySelector('.catalog-panel');
+const catalogBody = element('catalog-body');
+const deviceSearch = element('device-search');
+const searchEmpty = element('search-empty');
+const arrangeBoardButton = element('arrange-board');
+const toggleCatalogButton = element('toggle-catalog');
+const desktopForm = element('desktop-form');
+const desktopPresets = { fhd: [1920, 1080], qhd: [2560, 1440], uhd: [3840, 2160] };
+const profilePicker = element('profiles');
+const monitorForm = element('monitor-form');
+const customForm = element('custom-form');
+const rulerLine = element('ruler-line');
+const quickRuler = element('quick-ruler');
+const quickRulerLine = element('quick-ruler-line');
+const singleFooter = element('single-footer');
+const singleDevice = element('single-device');
+const singleDimensions = element('single-dimensions');
+const singleNote = element('single-note');
+const singleActual = element('single-actual');
+const singleHandheld = element('single-handheld');
+const singleFit = element('single-fit');
+const singleRange = element('single-range');
+const singleReadout = element('single-readout');
+const saveHandheldQuick = element('save-handheld-quick');
+const handheldPanel = element('handheld-panel');
+const handheldStatus = element('handheld-status');
+const saveHandheldButton = element('save-handheld');
+const clearHandheldButton = element('clear-handheld');
+const zoomOutButton = element('zoom-out');
+const zoomInButton = element('zoom-in');
+const deviceReloadButton = element('device-reload');
+const settingsKey = 'device-preview.settings.v1';
+const pageKey = 'device-preview.target.v1';
+const workspaceKey = 'device-preview.workspace.v1';
+const collectionsKey = 'device-preview.collections.v1';
+
+function stored(type, key, fallback) {
+  try { return JSON.parse(window[type].getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+function save(type, key, value) {
+  try { window[type].setItem(key, JSON.stringify(value)); }
+  catch { /* Still usable for this page. */ }
+}
+const catalog = new Map(presets.map(([id, label, width, height]) => {
+  const type = id.startsWith('ipad-') ? '平板' :
+    /^(iphone-duo-|pura-x-|pura-max-|mate-x6-|pocket-2$)/.test(id) ? '折叠屏手机' : '手机';
+  const geometry = previewGeometry(id, type, width, height);
+  const millimetresPerPixel = geometry.screenWidthMm / width;
+  return [id, {
+    id,
+    label,
+    type,
+    layout: [width, height],
+    geometry,
+    hardware: deviceHardware(id, type),
+    screenMm: [geometry.screenWidthMm, geometry.screenHeight * millimetresPerPixel],
+    bodyMm: [geometry.bodyWidth * millimetresPerPixel, geometry.bodyHeight * millimetresPerPixel],
+  }];
+}));
+
+const clampPercent = value => Number.isFinite(value) ? Math.max(1, Math.min(250, Math.round(value))) : 100;
+
+const state = stored('localStorage', settingsKey, {});
+state.profiles = Array.isArray(state.profiles) ? state.profiles : [];
+state.profile = state.profiles.some(profile => profile.id === state.profile) ? state.profile : 'auto';
+const legacyDevice = catalog.has(state.device) || (state.device === 'custom' && state.custom)
+  ? state.device : 'galaxy-s25-ultra';
+state.theme = state.theme === 'dark' ? 'dark' : 'light';
+state.catalogCollapsed = true;
+state.syncEnabled = state.syncEnabled !== false;
+state.showStatusBar = state.showStatusBar !== false;
+state.handheld = Number.isFinite(state.handheld?.ratio) && state.handheld.ratio >= .01 && state.handheld.ratio <= 2.5
+  ? {
+    ratio: state.handheld.ratio,
+    basis: state.handheld.basis === 'physical' ? 'physical' : 'css',
+    sampleLabel: typeof state.handheld.sampleLabel === 'string' ? state.handheld.sampleLabel : '',
+  }
+  : null;
+
+const maximumTiles = 4;
+const visibleCards = 8;
+const groups = ['手机', '折叠屏手机', '平板', '桌面'];
+const desktopLabels = { fluid: '跟随窗口', fhd: '1080p / FHD', qhd: '1440p / QHD', uhd: '4K / UHD', custom: '自定义桌面视口' };
+const desktopKey = id => 'desktop:' + id;
+const legacyDesktop = Object.hasOwn(desktopPresets, state.desktop) || (state.desktop === 'custom' && state.desktopCustom)
+  ? state.desktop : 'fluid';
+const legacyKey = state.mode === 'desktop' ? desktopKey(legacyDesktop) : legacyDevice;
+
+function customGeometry(layout, screenMm) {
+  const [width, height] = layout;
+  const screenWidthMm = screenMm?.[0] ?? null;
+  const screenHeight = screenWidthMm && screenMm?.[1] ? width * screenMm[1] / screenWidthMm : height;
+  return {
+    kind: 'custom',
+    screenWidthMm,
+    screenHeight,
+    bodyWidth: width + 20,
+    bodyHeight: screenHeight + 20,
+  };
+}
+
+function desktopGeometry(layout) {
+  const [width, height] = layout;
+  return {
+    kind: 'desktop',
+    screenWidthMm: null,
+    screenHeight: height,
+    bodyWidth: width + 20,
+    bodyHeight: height + 20,
+  };
+}
+
+function deviceFor(key) {
+  if (key.startsWith('desktop:')) {
+    const id = key.slice('desktop:'.length);
+    if (!Object.hasOwn(desktopLabels, id)) return null;
+    const layout = id === 'custom' ? state.desktopCustom : desktopPresets[id];
+    if (!layout && id !== 'fluid') return null;
+    return {
+      id,
+      label: desktopLabels[id],
+      type: '桌面',
+      layout,
+      desktop: true,
+      geometry: layout ? desktopGeometry(layout) : null,
+      hardware: deviceHardware(id, '桌面'),
+    };
+  }
+  if (key === 'custom' && state.custom) {
+    return {
+      ...state.custom,
+      id: 'custom',
+      label: '自定义移动设备',
+      type: '手机',
+      geometry: customGeometry(state.custom.layout, state.custom.screenMm),
+      hardware: deviceHardware('custom', '手机'),
+    };
+  }
+  return catalog.get(key) ?? null;
+}
+
+function savedUrl(value) {
+  return typeof value === 'string' ? projectUrl(value, location.origin) : null;
+}
+
+function cleanPosition(value) {
+  if (!Number.isFinite(value?.x) || !Number.isFinite(value?.y)) return null;
+  return { x: Math.max(16, value.x), y: Math.max(56, value.y) };
+}
+
+const previousWorkspace = stored('sessionStorage', workspaceKey, null);
+const legacyDevices = state.arrangement === 'grid' && Array.isArray(state.tiles) ? state.tiles : [legacyKey];
+const chosenDevices = Array.isArray(previousWorkspace?.devices) ? previousWorkspace.devices : legacyDevices;
+const workspace = {
+  fitAll: Boolean(previousWorkspace?.fitAll),
+  devices: [...new Set(chosenDevices.filter(key => typeof key === 'string' && deviceFor(key)))].slice(0, maximumTiles),
+  frames: new Map(),
+  active: previousWorkspace?.active,
+};
+for (const key of workspace.devices) {
+  const frame = previousWorkspace?.frames?.[key];
+  const legacyZoom = state.arrangement === 'grid' ? state.tileZoom?.[key]
+    : state.mode === 'desktop' ? { mode: state.desktopZoom, percent: state.desktopPercent }
+      : { mode: state.zoom, percent: state.manualPercent };
+  const zoom = frame?.zoom ?? (legacyZoom?.mode === 'manual' ? legacyZoom : {});
+  workspace.frames.set(key, {
+    url: savedUrl(frame?.url),
+    position: cleanPosition(frame?.position),
+    pinned: frame?.pinned ?? Boolean(frame?.position),
+    rotated: Boolean(frame?.rotated),
+    statusBar: ['auto', 'show', 'hide'].includes(frame?.statusBar) ? frame.statusBar : 'auto',
+    zoom: ['fit', 'manual', 'handheld'].includes(zoom.mode)
+      ? { mode: zoom.mode, percent: clampPercent(zoom.percent) }
+      : { mode: 'full', percent: 100 },
+  });
+}
+for (const field of ['device', 'desktop', 'mode', 'arrangement', 'tiles', 'zoom', 'manualPercent', 'desktopZoom', 'desktopPercent', 'tileZoom']) {
+  delete state[field];
+}
+
+let group = deviceFor(workspace.devices[0] ?? legacyKey)?.type ?? '手机';
+let expanded = false;
+let searchQuery = '';
+let pendingFocusKey = null;
+
+const tiles = new Map();
+const groupButtons = new Map();
+const groupCounts = new Map();
+let renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => {
+    renderQueued = false;
+    render();
+  });
+}
+const observeSize = new ResizeObserver(scheduleRender);
+let address = savedUrl(previousWorkspace?.address ?? stored('sessionStorage', pageKey, ''));
+let systemDisplay = null;
+let editing = null;
+let screenNeedsCheck = false;
+let displayRequest = 0;
+const screenSignature = () => screen.width + '×' + screen.height + ':' + String(screen.isExtended);
+let lastScreen = screenSignature();
+let lastDpr = devicePixelRatio;
+
+const remember = () => save('localStorage', settingsKey, state);
+const selectedProfile = () => state.profiles.find(profile => profile.id === state.profile);
+const displayIdentity = spec => spec && JSON.stringify([spec.modelCode, spec.widthMm, spec.heightMm, spec.widthPx, spec.heightPx]);
+const canUseDetectedDisplay = () => !screen.isExtended && Boolean(monitorWidth(systemDisplay));
+const displaySpec = () => screenNeedsCheck ? null : selectedProfile() ??
+  (canUseDetectedDisplay() && state.confirmedDisplay === displayIdentity(systemDisplay) ? systemDisplay : null);
+const pinchZoomed = () => Math.abs((visualViewport?.scale ?? 1) - 1) > .01;
+const mm = values => values.map(value => value.toFixed(1)).join(' × ') + ' 毫米';
+
+function setError(id, message, field) {
+  const el = element(id);
+  el.textContent = message;
+  el.hidden = !message;
+  if (message) field?.focus();
+}
+function inRange(field, integer = false) {
+  const value = field.valueAsNumber;
+  return Number.isFinite(value) && field.validity.valid && (!integer || Number.isInteger(value)) ? value : null;
+}
+
+const sizeText = size => size.map(value => Math.round(value)).join(' × ');
+
+function keysForGroup(type) {
+  if (type === '桌面') {
+    return Object.keys(desktopLabels)
+      .map(desktopKey)
+      .filter(key => Boolean(deviceFor(key)));
+  }
+  return [...catalog]
+    .filter(([, device]) => device.type === type)
+    .map(([key]) => key)
+    .concat(type === '手机' && state.custom ? ['custom'] : []);
+}
+
+function makeDeviceIcon(type) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('card-icon');
+  const add = (tag, attrs) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    svg.append(node);
+  };
+  if (type === '手机') {
+    add('rect', { x: 4.5, y: 1.5, width: 7, height: 13, rx: 1.5 });
+    add('line', { x1: 7.2, y1: 12.2, x2: 8.8, y2: 12.2 });
+  } else if (type === '折叠屏手机') {
+    add('rect', { x: 2.2, y: 2.2, width: 11.6, height: 11.6, rx: 1.5 });
+    add('line', { x1: 8, y1: 2.2, x2: 8, y2: 13.8 });
+  } else if (type === '平板') {
+    add('rect', { x: 2.5, y: 1.5, width: 11, height: 13, rx: 1.6 });
+    add('line', { x1: 7, y1: 12.3, x2: 9, y2: 12.3 });
+  } else {
+    add('rect', { x: 1.5, y: 2.3, width: 13, height: 9, rx: 1.4 });
+    add('line', { x1: 5.5, y1: 13.7, x2: 10.5, y2: 13.7 });
+    add('line', { x1: 8, y1: 11.3, x2: 8, y2: 13.7 });
+  }
+  return svg;
+}
+
+function selectionMessage(message = '', warning = false) {
+  const status = element('selection-status');
+  status.textContent = message || '已选 ' + workspace.devices.length + ' / ' + maximumTiles + ' 台';
+  status.classList.toggle('is-warning', Boolean(warning && message));
+}
+
+function findCard(key) {
+  return [...element('device-cards').children].find(card => card.dataset.key === key);
+}
+
+function renderCatalogCollapse() {
+  const collapsed = state.catalogCollapsed;
+  catalogPanel.classList.toggle('is-collapsed', collapsed);
+  catalogBody.hidden = collapsed;
+  toggleCatalogButton.textContent = collapsed ? '展开设备' : '收起设备';
+  toggleCatalogButton.setAttribute('aria-expanded', String(!collapsed));
+}
+
+function setCatalogCollapsed(collapsed) {
+  state.catalogCollapsed = Boolean(collapsed);
+  remember();
+  renderCatalogCollapse();
+}
+
+function allCatalogKeys() {
+  return groups.flatMap(keysForGroup);
+}
+
+function renderCatalog(restoreKey) {
+  const selected = new Set(workspace.devices);
+  const query = searchQuery.trim().toLowerCase();
+  for (const type of groups) {
+    groupButtons.get(type).setAttribute('aria-pressed', String(!query && type === group));
+    groupCounts.get(type).textContent = String(keysForGroup(type).length);
+  }
+  let keys;
+  let shown;
+  if (query) {
+    keys = allCatalogKeys().filter(key => {
+      const device = deviceFor(key);
+      if (!device) return false;
+      const haystack = [
+        device.label,
+        device.type,
+        device.layout ? device.layout.join('x') + ' ' + sizeText(device.layout) : '跟随窗口 自适应',
+      ].join(' ').toLowerCase();
+      return haystack.includes(query);
+    });
+    shown = keys;
+  } else {
+    keys = keysForGroup(group);
+    shown = expanded ? keys : keys.filter((key, index) => index < visibleCards || selected.has(key));
+  }
+  const cards = shown.flatMap(key => {
+    const device = deviceFor(key);
+    if (!device) return [];
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'device-card';
+    card.dataset.key = key;
+    card.setAttribute('aria-pressed', String(selected.has(key)));
+    const text = document.createElement('div');
+    text.className = 'card-text';
+    const name = document.createElement('strong');
+    name.textContent = key === 'custom' ? '自定义移动设备' : device.label;
+    const dimensions = document.createElement('span');
+    dimensions.textContent = device.layout ? sizeText(device.layout) : '自适应画布';
+    text.append(name, dimensions);
+    card.append(makeDeviceIcon(device.type), text);
+    card.addEventListener('click', () => selectDevice(key));
+    return [card];
+  });
+  element('device-cards').replaceChildren(...cards);
+  searchEmpty.hidden = !query || cards.length > 0;
+  const more = element('more-devices');
+  more.hidden = Boolean(query) || keys.length <= visibleCards;
+  more.textContent = expanded ? '收起' : '展开全部 ' + keys.length + ' 项';
+  more.setAttribute('aria-expanded', String(expanded));
+  const custom = element('custom-device');
+  const desktop = group === '桌面';
+  custom.hidden = Boolean(query) || (group !== '手机' && !desktop);
+  custom.textContent = (desktop ? state.desktopCustom : state.custom)
+    ? (desktop ? '编辑自定义桌面视口' : '编辑自定义尺寸')
+    : (desktop ? '＋ 自定义桌面视口' : '＋ 自定义移动设备');
+  arrangeBoardButton.hidden = workspace.devices.length === 0;
+  selectionMessage();
+  renderCatalogCollapse();
+  if (restoreKey) (findCard(restoreKey) ?? groupButtons.get(group)).focus();
+}
+
+function rememberWorkspace() {
+  save('sessionStorage', workspaceKey, { ...workspace, frames: Object.fromEntries(workspace.frames), address });
+}
+
+function changeSelection(restoreKey) {
+  rememberWorkspace();
+  renderCatalog(restoreKey);
+  render();
+}
+
+function selectDevice(key, restoreKey = key) {
+  if (workspace.frames.has(key)) {
+    workspace.devices = workspace.devices.filter(id => id !== key);
+    workspace.frames.delete(key);
+    if (workspace.active === key) workspace.active = workspace.devices.at(-1);
+  } else {
+    if (workspace.devices.length >= maximumTiles) {
+      selectionMessage('最多同时预览 ' + maximumTiles + ' 台，请先移除一台。', true);
+      return;
+    }
+    workspace.devices.push(key);
+    workspace.frames.set(key, { url: null, position: null, rotated: false, statusBar: 'auto', zoom: { mode: 'full', percent: 100 } });
+    workspace.active = key;
+    pendingFocusKey = key;
+  }
+  changeSelection(restoreKey);
+}
+
+function useCustom(key) {
+  remember();
+  if (workspace.frames.has(key)) changeSelection(key);
+  else selectDevice(key);
+}
+
+
+for (const type of groups) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'group-tab';
+  const label = document.createElement('span');
+  label.textContent = type;
+  const count = document.createElement('span');
+  count.className = 'tab-count';
+  button.append(label, count);
+  button.addEventListener('click', () => {
+    group = type;
+    expanded = false;
+    if (searchQuery) {
+      searchQuery = '';
+      deviceSearch.value = '';
+    }
+    if (state.catalogCollapsed) {
+      state.catalogCollapsed = false;
+      remember();
+    }
+    renderCatalog();
+  });
+  groupButtons.set(type, button);
+  groupCounts.set(type, count);
+  element('groups').append(button);
+}
+
+deviceSearch.addEventListener('input', () => {
+  searchQuery = deviceSearch.value;
+  if (searchQuery.trim() && state.catalogCollapsed) {
+    state.catalogCollapsed = false;
+    remember();
+  }
+  renderCatalog();
+});
+function collapseCatalog() {
+  if (!state.catalogCollapsed) setCatalogCollapsed(true);
+}
+stage.addEventListener('pointerdown', collapseCatalog);
+window.addEventListener('blur', () => {
+  if (stage.contains(document.activeElement)) collapseCatalog();
+});
+toggleCatalogButton.addEventListener('click', () => setCatalogCollapsed(!state.catalogCollapsed));
+arrangeBoardButton.addEventListener('click', () => {
+  for (const frame of workspace.frames.values()) {
+    frame.position = null;
+    frame.pinned = false;
+  }
+  stage.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+  rememberWorkspace();
+  render();
+});
+
+element('more-devices').addEventListener('click', () => {
+  expanded = !expanded;
+  renderCatalog();
+});
+element('custom-device').addEventListener('click', () => {
+  if (group === '桌面') openDesktop();
+  else openCustom();
+});
+
+for (const theme of ['light', 'dark']) {
+  element('theme-' + theme).addEventListener('click', () => {
+    state.theme = theme;
+    remember();
+    renderTheme();
+  });
+}
+function renderTheme() {
+  document.documentElement.dataset.theme = state.theme;
+  for (const theme of ['light', 'dark']) {
+    element('theme-' + theme).setAttribute('aria-pressed', String(state.theme === theme));
+  }
+}
+renderTheme();
+
+function setBox(el, size) {
+  el.style.width = size ? size[0] + 'px' : '';
+  el.style.height = size ? size[1] + 'px' : '';
+}
+
+const gap = 48;
+const margin = 16;
+const topMargin = 56;
+const selectedTile = () => tiles.get(workspace.active);
+const tileUrl = tile => workspace.frames.get(tile.key)?.url ?? address;
+
+function viewportSize() {
+  return {
+    width: Math.max(1, stage.clientWidth - margin * 2),
+    height: Math.max(1, stage.clientHeight - topMargin - margin),
+  };
+}
+
+function firstPosition(width, height, available, placed) {
+  if (!placed.length) return { x: margin + Math.max(0, (available.width - width) / 2), y: topMargin };
+  const lastY = Math.max(...placed.map(rect => rect.y + rect.height)) + gap;
+  for (let y = topMargin; y < lastY; y += gap) {
+    for (let x = margin; x <= margin + Math.max(0, available.width - width); x += gap) {
+      if (placed.every(rect => x + width + gap <= rect.x || rect.x + rect.width + gap <= x ||
+          y + height + gap <= rect.y || rect.y + rect.height + gap <= y)) return { x, y };
+    }
+  }
+  return { x: margin, y: lastY };
+}
+
+function activateTile(tile) {
+  if (workspace.active === tile.key) return;
+  workspace.active = tile.key;
+  rememberWorkspace();
+  scheduleRender();
+}
+
+function defaultLabelForUrl(url) {
+  try {
+    const parsed = new URL(url);
+    const pathPart = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname.replace(/\/$/, '') : '';
+    return (parsed.host + pathPart).slice(0, 40);
+  } catch {
+    return url.slice(0, 40);
+  }
+}
+
+function mixedProjects() {
+  return new Set([...tiles.values()].map(tileUrl)).size > 1;
+}
+function syncAddressActions() {
+  element('mixed').hidden = !mixedProjects();
+  element('direct-note').hidden = !state.syncEnabled || ![...tiles.values()].some(t => tileUrl(t) && !proxyPathFor(tileUrl(t)));
+  element('project').querySelector('[type=submit]').textContent = mixedProjects() ? '全部打开' : '打开';
+  clearAddressButton.hidden = !address && !addressInput.value.trim();
+  reloadPreviewButton.hidden = ![...tiles.values()].some(tileUrl);
+  element('external').hidden = !address;
+  if (address) element('external').href = address;
+  else element('external').removeAttribute('href');
+  element('frame-help').hidden = reloadPreviewButton.hidden;
+  const candidate = savedUrl(addressInput.value) ?? address;
+  bookmarkButton.hidden = !candidate;
+  if (candidate) {
+    const existing = readCollections().find(entry => entry.url === candidate);
+    bookmarkButton.setAttribute('aria-pressed', String(Boolean(existing)));
+    const tip = existing ? '已收藏：' + existing.label + '（点击管理）' : '收藏当前网址';
+    bookmarkButton.title = tip;
+    bookmarkButton.setAttribute('aria-label', tip);
+  }
+}
+
+function renderEmptyQuick(tile) {
+  const entries = readCollections().slice(0, 3);
+  tile.emptyQuick.hidden = !entries.length;
+  tile.emptyQuick.replaceChildren(...entries.map(entry => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = entry.label;
+    button.title = entry.url;
+    button.addEventListener('click', () => {
+      activateTile(tile);
+      if (!address) openProject(entry.url);
+      else {
+        workspace.frames.get(tile.key).url = entry.url;
+        setTileAddress(tile);
+        rememberWorkspace();
+        syncAddressActions();
+      }
+    });
+    return button;
+  }));
+}
+
+function renderAllEmptyQuick() {
+  for (const tile of tiles.values()) renderEmptyQuick(tile);
+}
+
+function showZoomHud(tile, percent, layout, sticky = false) {
+  clearTimeout(tile.hudTimer);
+  tile.zoomHud.textContent = percent + '% · ' + layout[0] + '×' + layout[1];
+  tile.zoomHud.hidden = false;
+  if (!sticky) {
+    tile.hudTimer = setTimeout(() => {
+      tile.zoomHud.hidden = true;
+    }, 850);
+  }
+}
+
+function hideZoomHud(tile, delay = 600) {
+  clearTimeout(tile.hudTimer);
+  tile.hudTimer = setTimeout(() => {
+    tile.zoomHud.hidden = true;
+  }, delay);
+}
+
+function centerTile(tile) {
+    commitFit();
+  if (!tile.metrics) return;
+  const center = {
+    x: stage.scrollLeft + Math.max(margin, (stage.clientWidth - tile.metrics.width) / 2),
+    y: stage.scrollTop + topMargin,
+  };
+  workspace.frames.get(tile.key).position = cleanPosition(center);
+  workspace.frames.get(tile.key).pinned = true;
+  rememberWorkspace();
+  render();
+}
+
+function scrollTileIntoView(tile) {
+  if (!tile?.metrics) return;
+  const { position, width, height } = tile.metrics;
+  const viewLeft = stage.scrollLeft;
+  const viewTop = stage.scrollTop;
+  const viewRight = viewLeft + stage.clientWidth;
+  const viewBottom = viewTop + stage.clientHeight;
+  const visible = position.x >= viewLeft && position.x + Math.min(width, stage.clientWidth - margin * 2) <= viewRight &&
+    position.y >= viewTop + 36 && position.y + Math.min(height, stage.clientHeight - topMargin) <= viewBottom;
+  if (visible) return;
+  stage.scrollTo({
+    left: Math.max(0, position.x - Math.max(margin, (stage.clientWidth - width) / 2)),
+    top: Math.max(0, position.y - topMargin),
+    behavior: 'smooth',
+  });
+}
+
+function stepZoom(tile, delta) {
+  if (!tile?.metrics) return;
+  const next = clampPercent(tile.metrics.percent + delta);
+  setZoom(tile, 'manual', next);
+  rememberWorkspace();
+  render();
+  if (tile.metrics) showZoomHud(tile, tile.metrics.percent, tile.metrics.device.layout);
+}
+
+function encodeOriginBase64Url(origin) {
+  const bytes = new TextEncoder().encode(origin);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+const trustedOrigins = new Set(await fetch('/api/sync-origins')
+  .then(res => res.ok ? res.json() : []).catch(() => []));
+function proxyPathFor(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+    if (!['127.0.0.1','localhost','[::1]'].includes(parsed.hostname) && !trustedOrigins.has(parsed.origin)) return null;
+    return '/__p/' + encodeOriginBase64Url(parsed.origin) + parsed.pathname + parsed.search + parsed.hash;
+  } catch { return null; }
+}
+
+function proxyUrlFor(rawUrl) {
+  const path = proxyPathFor(rawUrl);
+  return path ? location.origin + path : rawUrl;
+}
+
+function normalizePageKey(rawUrl) {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    const pathname = parsed.pathname.length > 1 ? parsed.pathname.replace(/\/+$/, '') : '/';
+    return parsed.origin + pathname + parsed.search + parsed.hash;
+  } catch { return rawUrl; }
+}
+
+function syncGroupKey(tile) {
+  return normalizePageKey(tile?.currentLiveUrl ?? tileUrl(tile));
+}
+
+// Native popovers keep menus outside the scrolling canvas.
+function bindFly(button, panel, above = false) {
+  button.popoverTargetElement = panel;
+  const position = () => {
+    const r = button.getBoundingClientRect();
+    panel.style.left = Math.max(6, Math.min(innerWidth - panel.offsetWidth - 8, r.right - panel.offsetWidth)) + 'px';
+    const bottom = innerHeight - r.bottom - 8;
+    const up = above || (bottom < panel.offsetHeight && r.top > bottom);
+    panel.style.maxHeight = Math.max(60, (up ? r.top : bottom) - 10) + 'px';
+    panel.style.top = (up ? Math.max(5, r.top - panel.offsetHeight - 6) : r.bottom + 5) + 'px';
+  };
+  new ResizeObserver(() => { if (panel.matches(':popover-open')) position(); }).observe(panel);
+  panel.addEventListener('toggle', () => {
+    if (panel.matches(':popover-open')) position();
+  });
+}
+bindFly(syncToggleButton, element('sync-options'));
+bindFly(element('top-more'), element('top-options'));
+bindFly(element('zoom-more'), element('zoom-options'), true);
+const compact = matchMedia('(max-width: 720px)');
+const themeGroup = element('theme-dark').parentElement;
+const topOptions = element('top-options');
+const footOptions = element('zoom-options');
+element('monitor-open').title = '显示器设置';
+element('monitor-open').setAttribute('aria-label', '显示器设置');
+function responsiveControls() {
+  for (const panel of [topOptions, footOptions]) if (panel.matches(':popover-open')) panel.hidePopover();
+  if (compact.matches) topOptions.append(globalStatusToggleButton, themeGroup);
+  else {
+    syncToggleButton.after(globalStatusToggleButton);
+    topOptions.after(themeGroup);
+  }
+  element('top-more').hidden = !compact.matches;
+  footOptions.append(singleDimensions, saveHandheldQuick, handheldPanel, quickRuler);
+  renderTopToggles();
+}
+const modes = {
+  scroll: state.syncScroll ?? state.syncEnabled,
+  navigate: state.syncNavigate ?? state.syncEnabled,
+  click: false, input: false,
+};
+state.syncEnabled = modes.scroll || modes.navigate;
+function sendModes(tile) {
+  if (state.syncEnabled) tile.frame.contentWindow?.postMessage({ __dpSync: 1, kind: 'modes', modes }, location.origin);
+}
+function renderTopToggles() {
+  syncToggleButton.setAttribute('aria-pressed', String(state.syncEnabled));
+  const label = !state.syncEnabled ? '未同步' : modes.click || modes.input ? '自定义同步' :
+    modes.scroll && modes.navigate ? '滚动与跳转' : modes.scroll ? '同步滚动' : '同步跳转';
+  syncToggleButton.textContent = (compact.matches && state.syncEnabled ? '同步' : label) + ' ▾';
+  syncToggleButton.title = label + ' · 同页同步设置';
+  element('sync-stop').textContent = state.syncEnabled ? '全部关闭' : '恢复默认同步';
+  for (const input of document.querySelectorAll('[data-sync]')) input.checked = modes[input.dataset.sync];
+  globalStatusToggleButton.setAttribute('aria-pressed', String(state.showStatusBar));
+  globalStatusToggleButton.textContent = state.showStatusBar ? '状态栏：显示' : '状态栏：收起';
+}
+renderTopToggles();
+
+responsiveControls();
+compact.addEventListener('change', responsiveControls);
+function updateModes() {
+  const previous = state.syncEnabled;
+  state.syncEnabled = Object.values(modes).some(Boolean);
+  state.syncScroll = modes.scroll;
+  state.syncNavigate = modes.navigate;
+  remember();
+  renderTopToggles();
+  for (const tile of tiles.values()) {
+    if (previous !== state.syncEnabled && tileUrl(tile)) setTileAddress(tile, true);
+    else sendModes(tile);
+  }
+}
+element('sync-options').addEventListener('change', event => {
+  const key = event.target.dataset.sync;
+  if (Object.hasOwn(modes, key)) {
+    modes[key] = event.target.checked;
+    updateModes();
+  }
+});
+element('sync-stop').onclick = () => {
+  modes.scroll = modes.navigate = !state.syncEnabled;
+  modes.click = modes.input = false;
+  updateModes();
+};
+globalStatusToggleButton.addEventListener('click', () => {
+  state.showStatusBar = !state.showStatusBar;
+  for (const frame of workspace.frames.values()) frame.statusBar = 'auto';
+  remember();
+  rememberWorkspace();
+  renderTopToggles();
+  render();
+});
+
+function isStatusBarShown(tile, settings, device) {
+  if (settings.statusBar === 'hide') return false;
+  if (settings.statusBar === 'show') return true;
+  if (!state.showStatusBar) return false;
+  if (!device.desktop && (tile.autoHint.fullscreen || tile.autoHint.hasBuiltinStatusBar)) return false;
+  return true;
+}
+
+function setTileAddress(tile, reload = false) {
+  const url = tileUrl(tile);
+  tile.empty.hidden = Boolean(url);
+  tile.frame.hidden = !url;
+  tile.error.hidden = true;
+  tile.autoHint = { fullscreen: false, hasBuiltinStatusBar: false, tone: 'light' };
+  tile.currentLiveUrl = url ?? null;
+  tile.frame.name = 'device-preview-tile:' + tile.key;
+  if (url) {
+    tile.errorLink.href = url;
+    const frameSrc = state.syncEnabled ? proxyUrlFor(url) : url;
+    if (reload || tile.frame.src !== frameSrc) tile.frame.src = frameSrc;
+  } else {
+    tile.errorLink.removeAttribute('href');
+    if (tile.frame.hasAttribute('src')) tile.frame.removeAttribute('src');
+  }
+  scheduleRender();
+}
+
+// Fit is a reversible projection. Only a direct edit commits the visible layout.
+function commitFit() {
+  if (!workspace.fitAll) return;
+  workspace.fitAll = false;
+  for (const tile of tiles.values()) {
+    const f = workspace.frames.get(tile.key);
+    if (!f || !tile.metrics) continue;
+    f.position = { ...tile.metrics.position };
+    f.pinned = true;
+    f.zoom = {mode:'manual', percent: tile.metrics.percent};
+  }
+}
+function setZoom(tile, mode, percent = 100) {
+  commitFit();
+  workspace.frames.get(tile.key).zoom = { mode, percent: clampPercent(percent) };
+}
+
+function resetTileSize(tile) {
+  if (tile.metrics?.canFull) {
+    setZoom(tile, 'full');
+    rememberWorkspace();
+    render();
+    return;
+  }
+  if (tile.key === 'custom' && !tile.metrics?.device.screenMm) openCustom();
+  else element('monitor-open').click();
+}
+
+function makeTile(key) {
+  const root = element('preview-tile').content.firstElementChild.cloneNode(true);
+  const select = name => root.querySelector(name);
+  const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups');
+  frame.referrerPolicy = 'no-referrer';
+  frame.name = 'device-preview-tile:' + key;
+  const tile = {
+    key, root, frame,
+    frameSpace: select('.frame-space'),
+    shell: select('.device-shell'),
+    glass: select('.glass'),
+    statusBar: select('.device-statusbar'),
+    sbDate: select('.sb-date'),
+    desktopChrome: select('.desktop-chrome'),
+    desktopUrl: select('.dc-url'),
+    viewportHost: select('.viewport-host'),
+    empty: select('.empty'),
+    emptyFocus: select('.empty-focus'),
+    emptySize: select('.empty-size'),
+    emptyQuick: select('.empty-quick'),
+    zoomHud: select('.zoom-hud'),
+    badge: select('.frame-badge'),
+    error: select('.frame-error'),
+    errorLink: select('.frame-error a'),
+    toggleStatus: select('.toggle-statusbar'),
+    rotate: select('.rotate-device'),
+    reset: select('.reset-size'),
+    remove: select('.remove-device'),
+    moveHandle: select('[data-resize="move"]'),
+    drag: null,
+    metrics: null,
+    hudTimer: 0,
+    autoHint: { fullscreen: false, hasBuiltinStatusBar: false, tone: 'light' },
+    currentLiveUrl: null,
+  };
+  frame.addEventListener('error', () => { if (tileUrl(tile)) tile.error.hidden = false; });
+  tile.viewportHost.append(frame);
+  const actions = select('.frame-actions');
+  const extra = select('.tile-options');
+  bindFly(select('.tile-more'), extra);
+  select('.tile-refresh').onclick = () => setTileAddress(tile, true);
+  extra.addEventListener('click', () => extra.hidePopover());
+  tile.alignActions = () => {
+    const rect = root.getBoundingClientRect();
+    const view = stage.getBoundingClientRect();
+    const width = actions.offsetWidth;
+    const left = Math.max(view.left + 4, Math.min(view.left + stage.clientWidth - width - 4,
+      rect.left + (rect.width - width) / 2));
+    actions.style.left = (left - rect.left) + 'px';
+  };
+  root.addEventListener('pointerdown', () => activateTile(tile), true);
+  root.addEventListener('focusin', () => activateTile(tile));
+  tile.emptyFocus.addEventListener('click', () => {
+    addressInput.focus();
+    addressInput.select();
+  });
+  select('.change-project').addEventListener('click', event => {
+    event.preventDefault();
+    activateTile(tile);
+    openDeviceProject(tile, event.currentTarget);
+  });
+  tile.toggleStatus.addEventListener('click', () => {
+    const settings = workspace.frames.get(key);
+    const device = tile.metrics?.device ?? deviceFor(key);
+    if (!settings || !device) return;
+    activateTile(tile);
+    const currentlyShown = isStatusBarShown(tile, settings, device);
+    settings.statusBar = currentlyShown ? 'hide' : 'show';
+    rememberWorkspace();
+    render();
+  });
+  tile.rotate.addEventListener('click', () => {
+    const settings = workspace.frames.get(key);
+    const original = deviceFor(key);
+    if (!settings || !original || original.desktop) return;
+    activateTile(tile);
+    const prev = tile.metrics;
+    commitFit();
+    settings.rotated = !settings.rotated;
+    if (prev?.position) {
+      const centerX = prev.position.x + prev.width / 2;
+      const centerY = prev.position.y + prev.height / 2;
+      settings.position = cleanPosition({ x: centerX - prev.height / 2, y: centerY - prev.width / 2 });
+    }
+    rememberWorkspace();
+    render();
+  });
+  tile.reset.addEventListener('click', () => {
+    activateTile(tile);
+    resetTileSize(tile);
+  });
+  tile.remove.addEventListener('click', () => {
+    selectDevice(key, null);
+    (selectedTile()?.moveHandle ?? stage).focus({ preventScroll: true });
+  });
+  tile.moveHandle.addEventListener('focus', () => root.classList.add('show-actions'));
+  tile.moveHandle.addEventListener('click', event => {
+    if (event.detail === 0) root.classList.add('show-actions');
+  });
+  tile.moveHandle.addEventListener('dblclick', event => {
+    event.preventDefault();
+    activateTile(tile);
+    centerTile(tile);
+  });
+  tile.moveHandle.addEventListener('keydown', event => {
+    if (!tile.metrics) return;
+    if (event.key === 'Escape') {
+      root.classList.remove('show-actions');
+      return;
+    }
+    const { position, width } = tile.metrics;
+    const next = framePositionByKey(event.key, event.shiftKey ? 48 : 16, position);
+    if (next === undefined) return;
+    commitFit();
+    event.preventDefault();
+    const center = { x: stage.scrollLeft + Math.max(margin, (stage.clientWidth - width) / 2), y: stage.scrollTop + topMargin };
+    workspace.frames.get(key).position = cleanPosition(next ?? center);
+    workspace.frames.get(key).pinned = true;
+    rememberWorkspace();
+    render();
+  });
+
+  tile.frameSpace.addEventListener('wheel', event => {
+    if (!event.altKey || !tile.metrics) return;
+    event.preventDefault();
+    activateTile(tile);
+    stepZoom(tile, event.deltaY < 0 ? 5 : -5);
+  }, { passive: false });
+
+  tile.frameSpace.addEventListener('pointerdown', event => {
+    const axis = event.target.dataset?.resize;
+    if (!axis || tile.drag || event.button !== 0 || !tile.metrics) return;
+    event.preventDefault();
+    activateTile(tile);
+    tile.drag = {
+      id: event.pointerId, axis, x: event.clientX, y: event.clientY,
+      scrollX: stage.scrollLeft, scrollY: stage.scrollTop, moved: false,
+      origin: tile.metrics.position, scale: tile.metrics.canvasScale,
+    };
+  });
+  tile.frameSpace.addEventListener('pointermove', event => {
+    const drag = tile.drag;
+    if (!drag || drag.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x + stage.scrollLeft - drag.scrollX;
+    const dy = event.clientY - drag.y + stage.scrollTop - drag.scrollY;
+    if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+    if (!drag.moved) {
+    commitFit();
+      drag.moved = true;
+      root.classList.add('is-dragging');
+      try { tile.frameSpace.setPointerCapture(event.pointerId); } catch { /* Ignore */ }
+    }
+    const settings = workspace.frames.get(key);
+    settings.pinned = true;
+    if (drag.axis === 'move') {
+      settings.position = cleanPosition({ x: drag.origin.x + dx, y: drag.origin.y + dy });
+    } else {
+      const { device, zoom } = tile.metrics;
+      const { bodyWidth, bodyHeight } = device.geometry;
+      const next = resizeScale(drag.scale, bodyWidth, bodyHeight, drag.axis, dx, dy);
+      const percent = clampPercent(next / zoom.base * 100);
+      const delta = zoom.base * percent / 100 - drag.scale;
+      settings.position = cleanPosition(resizeAnchor(drag.origin, drag.axis, bodyWidth * delta, bodyHeight * delta));
+      setZoom(tile, 'manual', percent);
+      showZoomHud(tile, percent, device.layout, true);
+    }
+    scheduleRender();
+  });
+  const endDrag = event => {
+    const drag = tile.drag;
+    if (!drag || drag.id !== event.pointerId) return;
+    tile.drag = null;
+    root.classList.remove('is-dragging');
+    if (drag.axis !== 'move' && drag.moved) hideZoomHud(tile);
+    if (drag.moved) rememberWorkspace();
+    else if (drag.axis === 'move' && event.type === 'pointerup' && event.pointerType !== 'mouse') {
+      root.classList.toggle('show-actions');
+    }
+  };
+  tile.frameSpace.addEventListener('pointerup', endDrag);
+  tile.frameSpace.addEventListener('pointercancel', endDrag);
+  tile.frameSpace.addEventListener('lostpointercapture', endDrag);
+  renderEmptyQuick(tile);
+  setTileAddress(tile);
+  return tile;
+}
+
+function measureTile(tile, density, available) {
+  const original = deviceFor(tile.key);
+  const settings = workspace.frames.get(tile.key);
+  const rotated = Boolean(settings.rotated) && !original.desktop;
+  const layout = original.layout ?? [available.width, available.height];
+  const baseDevice = original.layout ? original : { ...original, layout, geometry: desktopGeometry(layout) };
+  let device = rotated ? rotateDevice(baseDevice) : baseDevice;
+  if (device.desktop && isStatusBarShown(tile, settings, device)) {
+    device = {...device, geometry: {...device.geometry,
+      bodyHeight: device.geometry.bodyHeight + device.hardware.statusHeight}};
+  }
+  const zoom = zoomLimits(device.geometry, device.layout[0], device.desktop ? null : density, available);
+  const canFull = device.desktop || Boolean(zoom.actual);
+  const handheldRatio = !device.desktop && state.handheld?.ratio ? state.handheld.ratio : null;
+  let active = settings.zoom.mode;
+  if (active === 'handheld' && !handheldRatio) active = canFull ? 'full' : 'fit';
+  if (active === 'full' && !canFull) active = 'fit';
+  const percent = active === 'fit'
+    ? zoom.fitPercent
+    : active === 'handheld'
+      ? clampPercent(handheldRatio * 100)
+      : active === 'full'
+        ? 100
+        : settings.zoom.percent;
+  const canvasScale = active === 'fit'
+    ? zoom.fit
+    : active === 'handheld'
+      ? zoom.base * (percent / 100)
+      : zoom.base * percent / 100;
+  const width = device.geometry.bodyWidth * canvasScale;
+  const height = device.geometry.bodyHeight * canvasScale;
+  return { device, rotated, zoom, active, canFull, percent, canvasScale, width, height, position: settings.position };
+}
+
+function renderTile(tile, activeKey) {
+  const { device, rotated, position, width, height, canvasScale, percent, canFull } = tile.metrics;
+  const settings = workspace.frames.get(tile.key);
+  const hardware = device.hardware ?? deviceHardware(device.id, device.type);
+  const [layoutWidth, layoutHeight] = device.layout;
+  const screenWidth = layoutWidth * canvasScale;
+  const screenHeight = device.geometry.screenHeight * canvasScale;
+  const showBar = isStatusBarShown(tile, settings, device);
+  const statusLogicHeight = showBar
+    ? (device.desktop ? hardware.statusHeight : (rotated ? Math.min(hardware.statusHeight, 26) : hardware.statusHeight))
+    : 0;
+  const statusPxHeight = statusLogicHeight * canvasScale;
+  // Desktop chrome belongs to the frame, never subtract it from a CSS breakpoint.
+  const hostHeight = device.desktop ? screenHeight : Math.max(1, screenHeight - statusPxHeight);
+  const frameLogicHeight = device.desktop ? layoutHeight : Math.max(120, layoutHeight - statusLogicHeight);
+
+  tile.root.setAttribute('aria-label', device.label + (rotated ? '（横屏）' : ''));
+  tile.root.classList.toggle('active-tile', tile.key === activeKey);
+  tile.root.style.zIndex = String(tile.key === activeKey ? maximumTiles + 1 : workspace.devices.indexOf(tile.key) + 1);
+  tile.root.style.left = position.x + 'px';
+  tile.root.style.top = position.y + 'px';
+  setBox(tile.root, [width, height]);
+  tile.frameSpace.style.setProperty('--edge-x', Math.max(12, 6 + (width - screenWidth) / 2) + 'px');
+  tile.frameSpace.style.setProperty('--edge-y', Math.max(12, 6 + (height - screenHeight) / 2) + 'px');
+
+  tile.shell.dataset.kind = device.geometry.kind;
+  tile.shell.dataset.model = device.id;
+  tile.shell.dataset.frame = hardware.frame;
+  tile.shell.dataset.os = hardware.os;
+  tile.shell.dataset.cutout = rotated ? 'none' : hardware.cutout;
+  tile.shell.dataset.homebar = String(Boolean(hardware.homeBar));
+  tile.shell.dataset.statusbar = showBar ? 'shown' : 'hidden';
+  tile.shell.dataset.sbTone = tile.autoHint.tone === 'dark' ? 'dark' : 'light';
+  tile.shell.dataset.rotated = String(Boolean(rotated));
+  tile.shell.style.setProperty('--shell-scale', String(canvasScale));
+
+  tile.statusBar.hidden = device.desktop || !showBar;
+  tile.desktopChrome.hidden = !device.desktop || !showBar;
+  if (!tile.statusBar.hidden) {
+    tile.statusBar.style.height = statusPxHeight + 'px';
+    tile.sbDate.textContent = hardware.os === 'ipados' ? '11月24日' : '';
+  }
+  if (!tile.desktopChrome.hidden) {
+    tile.desktopChrome.style.height = statusPxHeight + 'px';
+    const live = tile.currentLiveUrl ?? tileUrl(tile);
+    tile.desktopUrl.textContent = live ? live.replace(/^https?:\/\//i, '') : 'about:blank';
+  }
+
+  tile.moveHandle.setAttribute('aria-label', device.label + '，拖动移动，双击居中，方向键移动，Home 居中');
+  tile.badge.textContent = device.label + ' · ' + layoutWidth + '×' + layoutHeight + ' · ' + percent + '%';
+  tile.toggleStatus.textContent = device.desktop ? (showBar ? '收起顶栏' : '显示顶栏') : (showBar ? '收起状态栏' : '显示状态栏');
+  tile.toggleStatus.setAttribute('aria-pressed', String(showBar));
+  tile.toggleStatus.title = settings.statusBar === 'auto' && !showBar && (tile.autoHint.fullscreen || tile.autoHint.hasBuiltinStatusBar)
+    ? '检测到当前页面已自带状态栏或全屏，已自动收起'
+    : '切换当前设备的状态栏显示或收起';
+  tile.rotate.hidden = Boolean(device.desktop);
+  tile.rotate.setAttribute('aria-pressed', String(Boolean(rotated)));
+  tile.rotate.setAttribute('aria-label', rotated ? '切回竖屏' : '旋转为横屏');
+  tile.rotate.title = tile.rotate.getAttribute('aria-label');
+  const liveUrl = tile.currentLiveUrl || tileUrl(tile);
+  const link = tile.root.querySelector('.tile-external');
+  link.hidden = !liveUrl;
+  if (liveUrl) link.href = liveUrl;
+  tile.root.querySelector('.tile-refresh').disabled = !liveUrl;
+  tile.reset.setAttribute('aria-label', device.desktop ? '原始像素' : '实物尺寸');
+  tile.reset.title = device.desktop ? '恢复原始像素' : canFull ? '按 1:1 真实物理尺寸显示' : (device.screenMm ? '点击设置屏幕参数以启用 1:1 实物尺寸' : '点击填写设备实物毫米尺寸');
+  tile.remove.setAttribute('aria-label', '移除 ' + device.label);
+  tile.frame.title = device.label + ' 网页预览';
+  tile.emptySize.textContent = layoutWidth + ' × ' + layoutHeight + ' px';
+
+  setBox(tile.shell, [width, height]);
+  setBox(tile.glass, [screenWidth, screenHeight + (device.desktop ? statusPxHeight : 0)]);
+  setBox(tile.frame, [layoutWidth, frameLogicHeight]);
+  tile.frame.style.transform = 'scale(' + (screenWidth / layoutWidth) + ',' + (hostHeight / frameLogicHeight) + ')';
+}
+
+function renderFooter(tile, spec, density) {
+  singleFooter.hidden = !tile;
+  if (!tile) {
+    toggleCatalogButton.before(arrangeBoardButton);
+    return;
+  }
+  const { device, rotated, zoom, active, percent, canFull } = tile.metrics;
+  const hasSize = Boolean(device.screenMm);
+  singleDevice.textContent = device.label + (rotated ? '（横屏）' : '');
+  singleDimensions.textContent = device.desktop ? sizeText(device.layout) + ' 逻辑像素'
+    : hasSize ? '亮屏 ' + mm(device.screenMm) + (device.bodyMm ? ' · 机身 ' + mm(device.bodyMm) : '')
+      : '网页尺寸 ' + sizeText(device.layout) + ' px';
+  singleNote.textContent = device.desktop ? '' : pinchZoomed() ? '请恢复手势缩放后核对实物尺寸'
+    : screenNeedsCheck ? '显示器已变化，请重新选择或核对'
+    : !hasSize ? '填写实物宽高后可使用实物尺寸'
+    : spec?.calibration ? '已校准' : density ? '规格估算' : '点击「实物尺寸」设置屏幕参数';
+  if (compact.matches && !density && !device.desktop && hasSize && !screenNeedsCheck && !pinchZoomed()) {
+    singleNote.textContent = '待设置显示器';
+  }
+  singleNote.hidden = !singleNote.textContent;
+  singleActual.textContent = device.desktop ? '原始像素' : '实物尺寸';
+  singleActual.disabled = false;
+  singleActual.classList.toggle('needs-setup', !canFull);
+  singleActual.title = canFull
+    ? (device.desktop ? '按 100% 原始 CSS 像素显示' : '按当前显示器参数 1:1 还原真机物理尺寸')
+    : (device.screenMm ? '尚未确认显示器参数，点击立即设置' : '点击填写自定义设备的物理毫米尺寸');
+  singleActual.setAttribute('aria-pressed', String(active === 'full'));
+  const global = element('global-modes');
+  const multi = tiles.size > 1;
+  const mobile = [...tiles.values()].filter(t => !t.metrics.device.desktop);
+  if (multi && singleActual.parentElement !== global) global.append(singleFit, singleActual, arrangeBoardButton);
+  if (!multi && singleActual.parentElement === global) {
+    singleHandheld.before(singleActual);
+    singleHandheld.after(singleFit);
+    toggleCatalogButton.before(arrangeBoardButton);
+  }
+  global.hidden = !multi;
+  singleFooter.classList.toggle('multi', multi);
+  singleFit.textContent = multi ? '全部适应' : '适应窗口';
+  if (multi) {
+    singleActual.textContent = mobile.length ? '全部实物尺寸' : '全部原始像素';
+    singleActual.title = mobile.length ? '所有移动设备恢复实物尺寸，桌面保持原有视口' : '所有桌面恢复原始像素';
+    singleActual.setAttribute('aria-pressed', String(!workspace.fitAll &&
+      (mobile.length ? mobile : [...tiles.values()]).every(t => t.metrics.active === 'full')));
+  }
+  const hasHandheld = Boolean(state.handheld?.ratio);
+  const handheldPercent = hasHandheld ? clampPercent(state.handheld.ratio * 100) : null;
+  singleHandheld.hidden = Boolean(device.desktop);
+  singleHandheld.classList.toggle('needs-setup', !hasHandheld);
+  singleHandheld.setAttribute('aria-pressed', String(active === 'handheld'));
+  singleHandheld.title = hasHandheld
+    ? '已保存握持观感（' + handheldPercent + '% ' + (state.handheld.basis === 'physical' ? '实物' : '基准') + (state.handheld.sampleLabel ? ' · 基于 ' + state.handheld.sampleLabel : '') + '）'
+    : '还没有保存握持观感，点击了解并手动调准保存';
+  singleFit.setAttribute('aria-pressed', String(multi ? workspace.fitAll : active === 'fit'));
+  singleRange.min = String(zoom.min);
+  singleRange.max = String(zoom.max);
+  singleRange.value = String(percent);
+  singleRange.setAttribute('aria-valuetext', percent + '%');
+  zoomOutButton.disabled = percent <= zoom.min;
+  zoomInButton.disabled = percent >= zoom.max;
+  singleReadout.textContent = percent + '%';
+  singleReadout.title = canFull ? '点击恢复 100% ' + (device.desktop ? '原始像素' : '实物尺寸') : '点击恢复 100%';
+  saveHandheldQuick.hidden = Boolean(device.desktop) || active !== 'manual' || (hasHandheld && handheldPercent === percent);
+  handheldPanel.hidden = Boolean(device.desktop);
+  if (handheldPanel.hidden) handheldPanel.open = false;
+  handheldStatus.textContent = hasHandheld
+    ? '当前已保存：' + handheldPercent + '%' + (state.handheld.basis === 'physical' ? ' 实物尺寸' : ' 缩放基准') +
+      (state.handheld.sampleLabel ? '（基于 ' + state.handheld.sampleLabel + '）' : '') +
+      (state.handheld.basis !== 'physical' && density ? '。已配置显示器参数，可重新保存一次以跨机型精确同步。' : '')
+    : '尚未保存。当前画布为 ' + percent + '%，调到眼看与握持真机相近后点击保存即可。';
+  saveHandheldButton.textContent = hasHandheld ? '更新握持观感（当前 ' + percent + '%）' : '保存当前为握持观感（' + percent + '%）';
+  clearHandheldButton.hidden = !hasHandheld;
+  const showQuickRuler = !device.desktop && hasSize;
+  quickRuler.hidden = !showQuickRuler;
+  if (!showQuickRuler) quickRuler.open = false;
+  quickRulerLine.style.width = (density ? density * 50 : 180) + 'px';
+  element('quick-ruler-help').textContent = pinchZoomed() ? '请先恢复浏览器手势缩放。' :
+    (density ? '目标 50 毫米。' : '把尺贴近屏面。') + '量线段两端，填写实测毫米数。';
+  element('quick-clear-ruler').hidden = !selectedProfile()?.calibration;
+}
+
+function fitBoard(placed, available) {
+  const x = Math.min(...placed.map(r => r.x));
+  const y = Math.min(...placed.map(r => r.y));
+  const w = Math.max(...placed.map(r => r.x + r.width)) - x;
+  const h = Math.max(...placed.map(r => r.y + r.height)) - y;
+  const factor = Math.min(1, available.width / w, available.height / h);
+  for (const { metrics: m } of tiles.values()) {
+    m.position = {
+      x: margin + (available.width - w * factor) / 2 + (m.position.x - x) * factor,
+      y: topMargin + (m.position.y - y) * factor,
+    };
+    m.width *= factor;
+    m.height *= factor;
+    m.canvasScale *= factor;
+    m.percent = clampPercent(100 * m.canvasScale / m.zoom.base);
+    m.active = 'fit';
+  }
+}
+stage.addEventListener('scroll', () => {
+  for (const tile of tiles.values()) tile.alignActions();
+}, {passive:true});
+function render() {
+  const keys = workspace.devices;
+  for (const [key, tile] of tiles) {
+    if (keys.includes(key)) continue;
+    if (deviceProjectKey === key) closeDeviceProject();
+    clearTimeout(tile.hudTimer);
+    tile.root.remove();
+    tiles.delete(key);
+  }
+  if (keys.length < 2) workspace.fitAll = false;
+  if (!keys.includes(workspace.active)) workspace.active = keys.at(-1);
+  const spec = displaySpec();
+  const density = pinchZoomed() ? null : pixelsPerMillimetre(spec, devicePixelRatio);
+  const available = viewportSize();
+  const placed = [];
+  let changed = false;
+  for (const key of keys) {
+    if (!tiles.has(key)) {
+      const tile = makeTile(key);
+      tiles.set(key, tile);
+      board.append(tile.root);
+    }
+    const tile = tiles.get(key);
+    const settings = workspace.frames.get(key);
+    tile.priorPosition = settings.position;
+    if (!settings.pinned) settings.position = null;
+    const metrics = tile.metrics = measureTile(tile, density, available);
+    if (metrics.position) placed.push({ ...metrics.position, width: metrics.width, height: metrics.height });
+  }
+  for (const tile of tiles.values()) {
+    const settings = workspace.frames.get(tile.key);
+    const { width, height } = tile.metrics;
+    if (!settings.position) {
+      // Pack auto-placed devices side by side. Only explicit user moves pin a device.
+      settings.position = keys.length > 1 && !keys.some(id => workspace.frames.get(id).pinned)
+        ? {x: placed.length ? placed.at(-1).x + placed.at(-1).width + gap : margin, y:topMargin}
+        : firstPosition(width, height, available, placed);
+      settings.pinned = false;
+      tile.metrics.position = settings.position;
+      placed.push({ ...settings.position, width, height });
+      if (tile.priorPosition?.x !== settings.position.x || tile.priorPosition?.y !== settings.position.y) changed = true;
+    }
+  }
+  if (workspace.fitAll) fitBoard(placed, available);
+  for (const tile of tiles.values()) {
+    renderTile(tile, workspace.active);
+  }
+  board.style.width = workspace.fitAll ? '100%' : Math.max(stage.clientWidth, ...placed.map(rect => rect.x + Math.max(rect.width, 212) + margin)) + 'px';
+  board.style.height = workspace.fitAll ? '100%' : Math.max(stage.clientHeight, ...placed.map(rect => rect.y + rect.height + margin)) + 'px';
+  for (const tile of tiles.values()) tile.alignActions();
+  element('no-device').hidden = keys.length > 0;
+  arrangeBoardButton.hidden = keys.length === 0;
+  renderFooter(selectedTile(), spec, density);
+  syncAddressActions();
+  if (element('monitor-dialog').open) renderMonitor();
+  if (changed) rememberWorkspace();
+  if (pendingFocusKey) {
+    const targetTile = tiles.get(pendingFocusKey);
+    pendingFocusKey = null;
+    if (targetTile) scrollTileIntoView(targetTile);
+  }
+}
+
+function saveCurrentAsHandheld() {
+  const tile = selectedTile();
+  if (!tile?.metrics || tile.metrics.device.desktop) return;
+  const ratio = Math.max(.01, Math.min(2.5, tile.metrics.percent / 100));
+  state.handheld = {
+    ratio,
+    basis: tile.metrics.zoom.actual ? 'physical' : 'css',
+    sampleLabel: tile.metrics.device.label,
+  };
+  setZoom(tile, 'handheld', clampPercent(ratio * 100));
+  handheldPanel.open = false;
+  remember();
+  rememberWorkspace();
+  render();
+  if (tile.metrics) showZoomHud(tile, tile.metrics.percent, tile.metrics.device.layout);
+}
+
+singleActual.addEventListener('click', () => {
+  if (tiles.size < 2) return selectedTile() && resetTileSize(selectedTile());
+  const mobile = [...tiles.values()].filter(t => !t.metrics.device.desktop);
+  const missing = mobile.find(t => !t.metrics.canFull);
+  if (missing) return resetTileSize(missing);
+  workspace.fitAll = false;
+  for (const t of mobile.length ? mobile : tiles.values()) setZoom(t, 'full');
+  rememberWorkspace();
+  render();
+  scrollTileIntoView(selectedTile());
+});
+singleHandheld.addEventListener('click', () => {
+  const tile = selectedTile();
+  if (!tile || tile.metrics?.device.desktop) return;
+  if (!state.handheld?.ratio) {
+    if (!footOptions.matches(':popover-open')) footOptions.showPopover();
+    handheldPanel.open = true;
+    saveHandheldButton.focus();
+    return;
+  }
+  setZoom(tile, 'handheld', clampPercent(state.handheld.ratio * 100));
+  rememberWorkspace();
+  render();
+  if (tile.metrics) showZoomHud(tile, tile.metrics.percent, tile.metrics.device.layout);
+});
+saveHandheldQuick.addEventListener('click', saveCurrentAsHandheld);
+saveHandheldButton.addEventListener('click', saveCurrentAsHandheld);
+clearHandheldButton.addEventListener('click', () => {
+  state.handheld = null;
+  for (const [key, frame] of workspace.frames) {
+    if (frame.zoom?.mode === 'handheld') frame.zoom = { mode: 'full', percent: 100 };
+  }
+  handheldPanel.open = false;
+  remember();
+  rememberWorkspace();
+  render();
+});
+handheldPanel.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && handheldPanel.open) {
+    event.preventDefault();
+    handheldPanel.open = false;
+    handheldPanel.querySelector('summary').focus();
+  }
+});
+singleFit.addEventListener('click', () => {
+  const tile = selectedTile();
+  if (!tile) return;
+  if (tiles.size > 1) {
+    workspace.fitAll = true;
+    stage.scrollTo(0, 0);
+  } else setZoom(tile, 'fit');
+  if (workspace.devices.length === 1) {
+    workspace.frames.get(tile.key).position = null;
+    workspace.frames.get(tile.key).pinned = false;
+  }
+  rememberWorkspace();
+  render();
+});
+zoomOutButton.addEventListener('click', () => stepZoom(selectedTile(), -10));
+zoomInButton.addEventListener('click', () => stepZoom(selectedTile(), 10));
+singleReadout.addEventListener('click', () => {
+  const tile = selectedTile();
+  if (!tile) return;
+  if (tile.metrics?.canFull) resetTileSize(tile);
+  else {
+    setZoom(tile, 'manual', 100);
+    rememberWorkspace();
+    render();
+  }
+});
+singleRange.addEventListener('input', () => {
+  const tile = selectedTile();
+  if (!tile) return;
+  setZoom(tile, 'manual', singleRange.valueAsNumber);
+  rememberWorkspace();
+  render();
+  if (tile.metrics) showZoomHud(tile, tile.metrics.percent, tile.metrics.device.layout);
+});
+quickRuler.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && quickRuler.open) {
+    event.preventDefault();
+    quickRuler.open = false;
+    quickRuler.querySelector('summary').focus();
+  }
+});
+document.addEventListener('pointerdown', event => {
+  for (const tile of tiles.values()) {
+    if (!tile.root.contains(event.target)) tile.root.classList.remove('show-actions');
+  }
+  if (handheldPanel.open && !handheldPanel.contains(event.target) && event.target !== singleHandheld) {
+    handheldPanel.open = false;
+  }
+  if (quickRuler.open && !quickRuler.contains(event.target)) {
+    quickRuler.open = false;
+  }
+});
+
+
+function renderMonitor() {
+  if (!Array.from(profilePicker.options).some(option => option.value === state.profile) ||
+      profilePicker.options.length !== state.profiles.length + 1) {
+    profilePicker.replaceChildren(new Option('系统自动识别', 'auto'),
+      ...state.profiles.map(profile => new Option(profile.label, profile.id)));
+  }
+  profilePicker.value = state.profile;
+  const profile = selectedProfile();
+  const spec = displaySpec();
+  const width = monitorWidth(spec);
+  const density = pixelsPerMillimetre(spec, devicePixelRatio);
+  const note = element('auto-note');
+  note.replaceChildren();
+  if (!spec || screenNeedsCheck) {
+    note.textContent = screenNeedsCheck ? '显示器已变化，请选择对应配置或用尺核对。' : '请添加显示器规格或用尺核对。';
+  } else {
+    const fields = [['当前依据', spec.calibration ? '已校准 · 实体尺' : '规格估算']];
+    if (density) fields.push(['生效比例', density.toFixed(4) + ' CSS 像素 / 毫米']);
+    if (width) fields.push(['规格可视区域', width.toFixed(3) + ' × ' +
+      (spec.heightMm || width * spec.heightPx / spec.widthPx).toFixed(3) + ' mm'],
+      ['输出分辨率', spec.widthPx + ' × ' + spec.heightPx]);
+    for (const [key,value] of fields) {
+      const row = document.createElement('span');
+      const label = document.createElement('strong');
+      label.textContent = value;
+      row.append(key, label);
+      note.append(row);
+    }
+  }
+  element('detected-group').hidden = !systemDisplay;
+  renderDetectedDisplay();
+  element('edit-monitor').hidden = !profile;
+  element('remove-monitor').hidden = !profile;
+  element('clear-ruler').hidden = !profile?.calibration;
+  rulerLine.style.width = (density ? density * 50 : 180) + 'px';
+  element('ruler-help').textContent = pinchZoomed() ? '请先恢复浏览器手势缩放。' :
+    (density ? '目标 50 毫米。' : '把尺贴近屏面。') + '量线段两端，填写实测毫米数。线段较长时可以横向滚动。';
+}
+
+async function refreshDisplay() {
+  const request = ++displayRequest;
+  try {
+    const res = await fetch('/api/display');
+    const info = res.ok ? await res.json() : null;
+    if (request === displayRequest) systemDisplay = info?.modelCode ? info : null;
+  } catch {
+    if (request === displayRequest) systemDisplay = null;
+  }
+  if (request === displayRequest) render();
+}
+
+function checkScreen() {
+  const current = screenSignature();
+  if (current !== lastScreen) {
+    lastScreen = current;
+    if (state.profile !== 'auto') screenNeedsCheck = true;
+    systemDisplay = null;
+    void refreshDisplay();
+  }
+  lastDpr = devicePixelRatio;
+  render();
+}
+if (selectedProfile()?.signature && selectedProfile().signature !== lastScreen) screenNeedsCheck = true;
+window.addEventListener('resize', checkScreen);
+visualViewport?.addEventListener('resize', checkScreen);
+let resolutionQuery;
+function watchResolution() {
+  resolutionQuery?.removeEventListener('change', watchResolution);
+  resolutionQuery = matchMedia('(resolution: ' + devicePixelRatio + 'dppx)');
+  resolutionQuery.addEventListener('change', watchResolution);
+  if (lastDpr !== devicePixelRatio) checkScreen();
+}
+watchResolution();
+
+const collectionsDialog = element('collections-dialog');
+const collectionForm = element('collection-form');
+const deviceProjectMenu = element('device-project-menu');
+const deviceProjectForm = element('device-project-form');
+const deviceProjectOptions = element('device-project-options');
+let editedCollection = null;
+let deviceProjectKey = null;
+let deviceProjectAnchor = null;
+
+function readCollections() {
+  const list = stored('localStorage', collectionsKey, []);
+  return Array.isArray(list) ? list.flatMap(entry => {
+    const url = savedUrl(entry?.url);
+    return url && typeof entry.id === 'string' && typeof entry.label === 'string'
+      ? [{ id: entry.id, label: entry.label, url }] : [];
+  }) : [];
+}
+
+function openProject(url, reload = false, approved = false) {
+  if (!approved && mixedProjects()) {
+    const dialog = element('replace-dialog');
+    element('replace-title').textContent = (url ? '统一切换' : '清空') + ' ' + tiles.size + ' 台设备的网址？';
+    element('replace-yes').textContent = url ? '全部切换' : '全部清空';
+    element('replace-yes').onclick = () => {
+      dialog.close();
+      openProject(url, reload, true);
+    };
+    dialog.showModal();
+    return;
+  }
+  address = url;
+  addressInput.value = url ?? '';
+  for (const tile of tiles.values()) {
+    workspace.frames.get(tile.key).url = null;
+    setTileAddress(tile, reload);
+  }
+  rememberWorkspace();
+  syncAddressActions();
+}
+
+function showCollectionForm(entry) {
+  editedCollection = entry?.id ?? null;
+  collectionForm.elements.label.value = entry?.label ?? '';
+  collectionForm.elements.url.value = entry?.url ?? addressInput.value.trim();
+  element('save-collection').textContent = entry ? '保存修改' : '保存收藏';
+  element('new-collection').hidden = !entry;
+  setError('collection-error', '');
+}
+
+function renderCollections() {
+  const list = readCollections();
+  element('collections-empty').hidden = Boolean(list.length);
+  const items = list.map(entry => {
+    const row = document.createElement('li');
+    const choice = document.createElement('button');
+    choice.type = 'button';
+    choice.className = 'collection-choice';
+    choice.textContent = entry.label;
+    choice.title = entry.url;
+    choice.addEventListener('click', () => {
+      collectionsDialog.close();
+      openProject(entry.url);
+    });
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.textContent = '编辑';
+    edit.setAttribute('aria-label', '编辑 ' + entry.label);
+    edit.addEventListener('click', () => {
+      showCollectionForm(entry);
+      collectionForm.elements.label.focus();
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '删除';
+    remove.setAttribute('aria-label', '删除 ' + entry.label);
+    remove.addEventListener('click', () => {
+      save('localStorage', collectionsKey, readCollections().filter(item => item.id !== entry.id));
+      if (editedCollection === entry.id) showCollectionForm();
+      renderCollections();
+      syncAddressActions();
+      renderAllEmptyQuick();
+      collectionForm.elements.label.focus();
+    });
+    row.append(choice, edit, remove);
+    return row;
+  });
+  element('collections-list').replaceChildren(...items);
+}
+
+element('open-collections').addEventListener('click', () => {
+  showCollectionForm();
+  renderCollections();
+  collectionsDialog.showModal();
+});
+bookmarkButton.addEventListener('click', () => {
+  const candidate = savedUrl(addressInput.value) ?? address;
+  if (!candidate) return;
+  const existing = readCollections().find(entry => entry.url === candidate);
+  renderCollections();
+  if (existing) {
+    showCollectionForm(existing);
+  } else {
+    showCollectionForm();
+    collectionForm.elements.label.value = defaultLabelForUrl(candidate);
+    collectionForm.elements.url.value = candidate;
+  }
+  collectionsDialog.showModal();
+  collectionForm.elements.label.focus();
+  collectionForm.elements.label.select();
+});
+element('new-collection').addEventListener('click', () => {
+  showCollectionForm();
+  collectionForm.elements.label.focus();
+});
+collectionForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const { label, url } = collectionForm.elements;
+  const name = label.value.trim();
+  const target = savedUrl(url.value);
+  if (!name || !target) {
+    setError('collection-error', name ? '请输入有效的网址。' : '请输入项目名称。', name ? url : label);
+    return;
+  }
+  const list = readCollections();
+  const record = { id: editedCollection ?? crypto.randomUUID(), label: name, url: target };
+  const position = list.findIndex(entry => entry.id === record.id);
+  if (position < 0) list.push(record);
+  else list[position] = record;
+  save('localStorage', collectionsKey, list);
+  renderCollections();
+  syncAddressActions();
+  renderAllEmptyQuick();
+  showCollectionForm();
+  collectionForm.elements.label.focus();
+});
+
+function populateDeviceProjectOptions() {
+  const entries = readCollections();
+  const tile = tiles.get(deviceProjectKey);
+  const current = tile ? tileUrl(tile) : null;
+  element('device-project-empty').hidden = Boolean(entries.length);
+  deviceProjectOptions.replaceChildren(...entries.map(entry => {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'project-choice';
+    button.textContent = entry.label;
+    button.title = entry.url;
+    if (entry.url === current) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => applyDeviceProject(entry.url));
+    row.append(button);
+    return row;
+  }));
+}
+
+function positionDeviceProject() {
+  if (!deviceProjectMenu.matches(':popover-open') || !deviceProjectAnchor) return;
+  const rect = deviceProjectAnchor.getBoundingClientRect();
+  const stageRect = stage.getBoundingClientRect();
+  const viewport = document.documentElement;
+  const margin = 8;
+  const gap = 4;
+  if (rect.bottom <= Math.max(0, stageRect.top) || rect.top >= Math.min(stageRect.bottom, viewport.clientHeight) ||
+      rect.right <= Math.max(0, stageRect.left) || rect.left >= Math.min(stageRect.right, viewport.clientWidth)) {
+    closeDeviceProject();
+    return;
+  }
+  const below = viewport.clientHeight - rect.bottom - gap - margin;
+  const above = rect.top - gap - margin;
+  deviceProjectMenu.style.maxHeight = Math.min(400, Math.max(1, below, above)) + 'px';
+  const menu = deviceProjectMenu.getBoundingClientRect();
+  const left = Math.max(margin, Math.min(rect.left, viewport.clientWidth - menu.width - margin));
+  const fitsBelow = below >= menu.height || below >= above;
+  deviceProjectMenu.style.left = left + 'px';
+  deviceProjectMenu.style.top = (fitsBelow ? rect.bottom + gap : rect.top - gap - menu.height) + 'px';
+}
+
+function closeDeviceProject() {
+  if (deviceProjectMenu.matches(':popover-open')) deviceProjectMenu.hidePopover();
+}
+
+function openDeviceProject(tile, anchor) {
+  const sameMenu = deviceProjectAnchor === anchor && deviceProjectMenu.matches(':popover-open');
+  closeDeviceProject();
+  if (sameMenu) return;
+  deviceProjectKey = tile.key;
+  deviceProjectAnchor = anchor;
+  element('device-scope').textContent = tile.metrics.device.label + ' · 仅此设备';
+  populateDeviceProjectOptions();
+  const url = tileUrl(tile);
+  deviceProjectForm.elements.url.value = url ?? '';
+  deviceReloadButton.hidden = !url;
+  const external = element('device-external');
+  external.hidden = !url;
+  if (url) external.href = url;
+  else external.removeAttribute('href');
+  setError('device-project-error', '');
+  anchor.setAttribute('aria-expanded', 'true');
+  deviceProjectMenu.showPopover({ source: anchor });
+  positionDeviceProject();
+  if (deviceProjectMenu.matches(':popover-open')) element('use-current-project').focus({ preventScroll: true });
+}
+
+function applyDeviceProject(url) {
+  const tile = tiles.get(deviceProjectKey);
+  if (!tile) return;
+  workspace.frames.get(tile.key).url = url;
+  setTileAddress(tile);
+  rememberWorkspace();
+  syncAddressActions();
+  const anchor = deviceProjectAnchor;
+  closeDeviceProject();
+  anchor?.focus({ preventScroll: true });
+}
+
+deviceProjectMenu.addEventListener('beforetoggle', event => {
+  if (event.newState === 'closed') {
+    deviceProjectAnchor?.setAttribute('aria-expanded', 'false');
+    deviceProjectAnchor = null;
+    deviceProjectKey = null;
+  }
+});
+window.addEventListener('resize', positionDeviceProject);
+window.addEventListener('scroll', positionDeviceProject, { capture: true, passive: true });
+
+deviceProjectForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const field = deviceProjectForm.elements.url;
+  const url = savedUrl(field.value);
+  if (url) applyDeviceProject(url);
+  else setError('device-project-error', '请选择收藏或输入有效的网址。', field);
+});
+element('use-current-project').addEventListener('click', () => applyDeviceProject(null));
+deviceReloadButton.addEventListener('click', () => {
+  const tile = tiles.get(deviceProjectKey);
+  const anchor = deviceProjectAnchor;
+  if (tile && tileUrl(tile)) setTileAddress(tile, true);
+  closeDeviceProject();
+  anchor?.focus({ preventScroll: true });
+});
+window.addEventListener('storage', event => {
+  if (event.key !== collectionsKey) return;
+  syncAddressActions();
+  renderAllEmptyQuick();
+  if (collectionsDialog.open) renderCollections();
+  if (deviceProjectMenu.matches(':popover-open')) {
+    populateDeviceProjectOptions();
+    positionDeviceProject();
+  }
+});
+
+addressInput.addEventListener('input', syncAddressActions);
+clearAddressButton.addEventListener('click', () => {
+  openProject(null);
+  setError('address-error', '');
+  addressInput.focus();
+});
+reloadPreviewButton.addEventListener('click', () => {
+  for (const tile of tiles.values()) setTileAddress(tile, true);
+});
+element('project').addEventListener('submit', event => {
+  event.preventDefault();
+  const url = savedUrl(addressInput.value);
+  if (url) openProject(url, true);
+  setError('address-error', url ? '' : '请输入有效的网址，例如 http://localhost:5173 或 example.com。', addressInput);
+});
+
+const neoG8Specifications = 'https://www.samsung.com/au/monitors/gaming/odyssey-neo-g8-g85nb-32-inch-ls32bg852nexxy/';
+
+function renderDetectedDisplay() {
+  const detected = element('detected-display');
+  detected.hidden = !systemDisplay;
+  if (!systemDisplay) return;
+  const info = systemDisplay;
+  const width = monitorWidth(info);
+  const size = width && info.heightMm ? width.toFixed(3) + ' × ' + info.heightMm.toFixed(3) + ' 毫米'
+    : width ? '可视宽 ' + width.toFixed(3) + ' 毫米' : '未读到可用的实物尺寸';
+  element('detected-model').textContent = info.model || info.modelCode;
+  element('detected-spec').textContent = [size, info.widthPx && info.heightPx ? info.widthPx + ' × ' + info.heightPx + ' 像素' : '',
+    info.source === 'vendor' ? '厂商规格' : 'Windows 上报（厘米级）'].filter(Boolean).join(' · ');
+  const confirm = element('confirm-display');
+  confirm.hidden = !canUseDetectedDisplay();
+  const confirmed = state.profile === 'auto' && displaySpec() === info;
+  confirm.textContent = confirmed ? '已采用此尺寸' : '使用这个尺寸';
+  confirm.disabled = confirmed;
+  element('vendor-lookup').href = info.modelCode === 'SAM7257' ? neoG8Specifications
+    : 'https://www.google.com/search?q=' + encodeURIComponent((info.model || info.modelCode) + ' ' + info.modelCode + ' manufacturer official active display size');
+}
+const warning = element('switch-warning');
+element('keep-scale').onclick = () => warning.hidden = true;
+profilePicker.addEventListener('change', () => warning.hidden = true);
+element('monitor-dialog').addEventListener('close', () => warning.hidden = true);
+element('confirm-display').onclick = () => {
+  if (selectedProfile()?.calibration) {
+    warning.hidden = false;
+    element('keep-scale').focus();
+  } else element('use-spec').click();
+};
+element('use-spec').addEventListener('click', () => {
+  warning.hidden = true;
+  if (!canUseDetectedDisplay()) return;
+  state.confirmedDisplay = displayIdentity(systemDisplay);
+  state.profile = 'auto';
+  screenNeedsCheck = false;
+  remember();
+  render();
+});
+
+
+function openDesktop() {
+  const [width, height] = state.desktopCustom ?? desktopPresets.fhd;
+  desktopForm.elements.width.value = width;
+  desktopForm.elements.height.value = height;
+  setError('desktop-error', '');
+  element('desktop-dialog').showModal();
+}
+desktopForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const { width, height } = desktopForm.elements;
+  const w = inRange(width, true), h = inRange(height, true);
+  if (!w || !h) return setError('desktop-error', '请输入 200–7680 像素的整数宽高。', w ? height : width);
+  state.desktopCustom = [w, h];
+  element('desktop-dialog').close();
+  useCustom(desktopKey('custom'));
+});
+
+function openCustom() {
+  const fields = customForm.elements;
+  const previous = state.custom;
+  for (const [field, value] of [[fields.w, previous?.layout[0] ?? 390], [fields.h, previous?.layout[1] ?? 844],
+    [fields.wm, previous?.screenMm?.[0]], [fields.hm, previous?.screenMm?.[1]]]) field.value = value ?? '';
+  setError('custom-error', '');
+  element('custom-dialog').showModal();
+}
+customForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const { w, h, wm, hm } = customForm.elements;
+  const width = inRange(w, true), height = inRange(h, true);
+  const widthMm = inRange(wm), heightMm = inRange(hm);
+  if (!width || !height) return setError('custom-error', '请输入 200–2400 像素的整数宽高。', width ? h : w);
+  if ((wm.value || hm.value) && (!widthMm || !heightMm)) {
+    return setError('custom-error', '请同时填写有效的可视宽高（15–700 毫米），或将两项留空。', widthMm ? hm : wm);
+  }
+  state.custom = { label: '自定义移动设备', type: '手机', layout: [width, height], screenMm: widthMm && heightMm ? [widthMm, heightMm] : null };
+  element('custom-dialog').close();
+  useCustom('custom');
+});
+
+for (const button of document.querySelectorAll('[data-close]')) {
+  button.addEventListener('click', () => element(button.dataset.close).close());
+}
+element('monitor-open').addEventListener('click', () => {
+  monitorForm.hidden = true;
+  setError('ruler-error', '');
+  element('monitor-dialog').showModal();
+  renderMonitor();
+  void refreshDisplay();
+});
+profilePicker.addEventListener('change', () => {
+  state.profile = profilePicker.value;
+  screenNeedsCheck = false;
+  if (selectedProfile()) selectedProfile().signature = screenSignature();
+  monitorForm.hidden = true;
+  remember();
+  render();
+});
+
+function setBasis() {
+  const byWidth = monitorForm.elements.basis.value === 'width';
+  element('width-field').hidden = !byWidth;
+  element('diagonal-field').hidden = byWidth;
+}
+monitorForm.elements.basis.addEventListener('change', setBasis);
+function editMonitor(profile) {
+  editing = profile ?? null;
+  monitorForm.reset();
+  const fields = monitorForm.elements;
+  if (profile) {
+    for (const name of ['label', 'widthMm', 'diagonalIn', 'widthPx', 'heightPx']) fields[name].value = profile[name] ?? '';
+    fields.basis.value = profile.diagonalIn ? 'diagonal' : 'width';
+  }
+  setBasis();
+  setError('monitor-error', '');
+  monitorForm.hidden = false;
+  fields.label.focus();
+}
+element('add-monitor').addEventListener('click', () => editMonitor());
+element('edit-monitor').addEventListener('click', () => editMonitor(selectedProfile()));
+
+const monitorQuickPresets = [
+  ['14" 笔记本', 14, 2560, 1600],
+  ['15.6" 笔记本', 15.6, 1920, 1080],
+  ['16" 笔记本', 16, 2560, 1600],
+  ['24" FHD', 23.8, 1920, 1080],
+  ['27" 2K', 27, 2560, 1440],
+  ['27" 4K', 27, 3840, 2160],
+  ['32" 4K', 31.5, 3840, 2160],
+  ['34" 带鱼屏', 34, 3440, 1440],
+];
+for (const [label, diagonalIn, widthPx, heightPx] of monitorQuickPresets) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.addEventListener('click', () => {
+    editMonitor();
+    const fields = monitorForm.elements;
+    fields.label.value = label;
+    fields.basis.value = 'diagonal';
+    setBasis();
+    fields.diagonalIn.value = String(diagonalIn);
+    fields.widthPx.value = String(widthPx);
+    fields.heightPx.value = String(heightPx);
+    fields.label.focus();
+  });
+  element('monitor-presets').append(button);
+}
+
+function addProfile(label, spec) {
+  const profile = { ...spec, label, id: crypto.randomUUID(), signature: screenSignature() };
+  state.profiles.push(profile);
+  state.profile = profile.id;
+  return profile;
+}
+monitorForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const fields = monitorForm.elements;
+  const label = fields.label.value.trim();
+  const widthPx = inRange(fields.widthPx, true), heightPx = inRange(fields.heightPx, true);
+  const field = fields.basis.value === 'width' ? fields.widthMm : fields.diagonalIn;
+  const measurement = inRange(field);
+  if (!label || !measurement || !widthPx || !heightPx) {
+    const missing = !label ? fields.label : !measurement ? field : !widthPx ? fields.widthPx : fields.heightPx;
+    return setError('monitor-error', '请补全显示器名称、实物尺寸和输出分辨率。', missing);
+  }
+  const spec = { widthPx, heightPx, [field.name]: measurement };
+  if (editing) {
+    Object.assign(editing, { ...spec, label, signature: screenSignature() });
+    delete editing[field.name === 'widthMm' ? 'diagonalIn' : 'widthMm'];
+    profilePicker.replaceChildren();
+  } else addProfile(label, spec);
+  screenNeedsCheck = false;
+  monitorForm.hidden = true;
+  const activeTile = selectedTile();
+  if (activeTile && !activeTile.metrics?.device.desktop && activeTile.metrics?.device.screenMm) {
+    workspace.fitAll = false;
+    setZoom(activeTile, 'full');
+    rememberWorkspace();
+  }
+  remember();
+  render();
+  profilePicker.focus();
+});
+
+element('remove-monitor').addEventListener('click', () => {
+  if (!selectedProfile()) return;
+  state.profiles = state.profiles.filter(profile => profile.id !== state.profile);
+  state.profile = 'auto';
+  screenNeedsCheck = false;
+  monitorForm.hidden = true;
+  remember();
+  render();
+  profilePicker.focus();
+});
+
+function applyRulerCalibration(lineEl, field, errorId, onSuccess) {
+  const value = inRange(field);
+  const width = lineEl.getBoundingClientRect().width;
+  if (pinchZoomed()) return setError(errorId, '请先恢复浏览器手势缩放。', field);
+  const calibration = calibrate(width, value, devicePixelRatio);
+  if (!calibration) return setError(errorId, '请输入线段实际量到的毫米数。', field);
+  const profile = selectedProfile() ?? addProfile(systemDisplay?.model ?? '本机显示器', displaySpec() ?? {});
+  Object.assign(profile, { calibration, signature: screenSignature() });
+  screenNeedsCheck = false;
+  const activeTile = selectedTile();
+  if (activeTile && !activeTile.metrics?.device.desktop && activeTile.metrics?.device.screenMm) {
+    workspace.fitAll = false;
+    setZoom(activeTile, 'full');
+    rememberWorkspace();
+  }
+  field.value = '';
+  setError(errorId, '');
+  remember();
+  render();
+  onSuccess?.();
+}
+
+function clearRulerCalibration(onSuccess) {
+  const profile = selectedProfile();
+  if (!profile) return;
+  delete profile.calibration;
+  remember();
+  render();
+  onSuccess?.();
+}
+
+element('ruler-form').addEventListener('submit', event => {
+  event.preventDefault();
+  applyRulerCalibration(rulerLine, event.currentTarget.elements.namedItem('length'), 'ruler-error');
+});
+element('clear-ruler').addEventListener('click', () => clearRulerCalibration());
+
+element('quick-ruler-form').addEventListener('submit', event => {
+  event.preventDefault();
+  applyRulerCalibration(quickRulerLine, event.currentTarget.elements.namedItem('length'), 'quick-ruler-error', () => {
+    quickRuler.open = false;
+    quickRuler.querySelector('summary').focus();
+  });
+});
+element('quick-clear-ruler').addEventListener('click', () => clearRulerCalibration(() => {
+  quickRuler.open = false;
+  quickRuler.querySelector('summary').focus();
+}));
+
+// 同页多端实时同步、异页自动分开处理 & 状态栏自动识别监听
+window.addEventListener('message', event => {
+  if (event.origin !== location.origin) return;
+  const data = event.data;
+  if (!data || data.__dpSync !== 1 || typeof data.tileKey !== 'string') return;
+  const source = tiles.get(data.tileKey);
+  if (!source || event.source !== source.frame.contentWindow) return;
+  if (data.kind === 'ready') return sendModes(source);
+
+  if (data.kind === 'statusHint') {
+    const nextHint = {
+      fullscreen: Boolean(data.fullscreen),
+      hasBuiltinStatusBar: Boolean(data.hasBuiltinStatusBar),
+      tone: data.tone === 'dark' ? 'dark' : 'light',
+    };
+    const prev = source.autoHint;
+    if (prev.fullscreen !== nextHint.fullscreen ||
+        prev.hasBuiltinStatusBar !== nextHint.hasBuiltinStatusBar ||
+        prev.tone !== nextHint.tone) {
+      source.autoHint = nextHint;
+      scheduleRender();
+    }
+    return;
+  }
+
+  if (!state.syncEnabled) return;
+  const groupKey = syncGroupKey(source);
+  if (!groupKey) return;
+  const peers = [...tiles.values()].filter(peer => peer !== source && syncGroupKey(peer) === groupKey);
+
+  if (data.kind === 'navigate' && typeof data.url === 'string') {
+    const clean = savedUrl(data.url);
+    if (!clean) return;
+    const prevKey = normalizePageKey(source.currentLiveUrl);
+    const nextKey = normalizePageKey(clean);
+    source.currentLiveUrl = clean;
+    if (source.desktopUrl && !source.desktopChrome.hidden) {
+      source.desktopUrl.textContent = clean.replace(/^https?:\/\//i, '');
+    }
+    if (modes.navigate && prevKey && nextKey && prevKey !== nextKey) {
+      const targetProxyPath = proxyPathFor(clean);
+      for (const peer of peers) {
+        peer.currentLiveUrl = clean;
+        if (peer.desktopUrl && !peer.desktopChrome.hidden) {
+          peer.desktopUrl.textContent = clean.replace(/^https?:\/\//i, '');
+        }
+        if (targetProxyPath) {
+          peer.frame.contentWindow?.postMessage({ __dpSync: 1, kind: 'navigate', proxyUrl: targetProxyPath }, location.origin);
+        }
+      }
+    }
+    return;
+  }
+
+  if (modes[data.kind] && ['scroll', 'click', 'input'].includes(data.kind)) {
+    for (const peer of peers) {
+      peer.frame.contentWindow?.postMessage({ ...data, __dpSync: 1 }, location.origin);
+    }
+  }
+});
+
+// 画布空白处支持 Shift + 滚轮流畅横向平移
+stage.addEventListener('wheel', event => {
+  if (!event.shiftKey || event.altKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  event.preventDefault();
+  stage.scrollLeft += event.deltaY;
+}, { passive: false });
+
+observeSize.observe(stage);
+addressInput.value = address ?? '';
+syncAddressActions();
+renderCatalog();
+render();
+rememberWorkspace();
+void refreshDisplay();

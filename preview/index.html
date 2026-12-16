@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多端尺寸预览</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2" y="3" width="14" height="11" rx="2" opacity=".38"></rect>
+        <rect x="7" y="7" width="10" height="13" rx="2" opacity=".68"></rect>
+        <rect x="14" y="10" width="8" height="12" rx="1.8"></rect>
+      </svg>
+      <h1>多端尺寸预览</h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="sync-toggle" type="button" class="toggle-chip" aria-pressed="true" title="同一网页在多台设备间同步滚动、跳转与点击；不同页面自动分开处理">同步操作</button>
+      <button id="global-status-toggle" type="button" class="toggle-chip" aria-pressed="true" title="切换所有设备的系统状态栏/浏览器顶栏显示或收起">设备状态栏</button>
+      <button id="monitor-open" type="button"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h20v13H2zM12 17v4m-5 0h10"/></svg><span>显示器设置</span></button><button id="top-more" type="button" title="更多显示选项" aria-label="更多显示选项"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h1m6 0h1m6 0h1"/></svg></button><div id="top-options" class="fly" popover></div>
+      <div class="segmented" role="group" aria-label="主题">
+        <button id="theme-light" type="button" aria-pressed="true" title="白色" aria-label="白色"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button><button id="theme-dark" type="button" aria-pressed="false" title="黑色" aria-label="黑色"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
+      </div>
+    </div>
+  </div>
+</header>
+<div id="sync-options" popover class="fly" aria-label="同步设置">
+  <strong>同页同步</strong>
+  <label>滚动<input type="checkbox" data-sync="scroll"></label>
+  <label>页面跳转<input type="checkbox" data-sync="navigate"></label>
+  <hr>
+  <label>点击<input type="checkbox" data-sync="click"></label>
+  <label>输入<input type="checkbox" data-sync="input"></label>
+  <p class="subtle">点击与输入仅本次开启。联动点击可能重复触发业务操作。密码、验证码和表单提交不联动。</p>
+  <button id="sync-stop" type="button">全部关闭</button>
+</div>
+<dialog id="replace-dialog"><h2 id="replace-title"></h2><p>这会替换各设备单独设置的网址。</p>
+<div class="actions"><button data-close="replace-dialog">取消</button><button class="primary" id="replace-yes">全部切换</button></div></dialog>
+
+<div class="workspace">
+  <section class="panel control-panel" aria-label="输入网址与模式切换">
+    <div class="control-row">
+      <form id="project" novalidate><strong id="mixed" hidden>多项目</strong>
+        <div class="url-field">
+          <svg class="url-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6"></circle>
+            <path d="M2.2 8h11.6M8 2a8.2 8.2 0 0 1 0 12M8 2a8.2 8.2 0 0 0 0 12"></path>
+          </svg>
+          <label class="sr" for="address">项目网页地址</label>
+          <input id="address" type="text" inputmode="url" placeholder="http://localhost:5173 或 example.com" autocomplete="off" required>
+          <button id="clear-address" type="button" class="icon-btn" title="清除网址" aria-label="清除网址" hidden>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5"></path></svg>
+          </button>
+          <button id="reload-preview" type="button" class="icon-btn" title="刷新预览" aria-label="刷新预览" hidden>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.4M13.2 2.8v2.6h-2.6"></path></svg>
+          </button>
+          <button id="bookmark-address" type="button" class="icon-btn bookmark-btn" title="收藏当前网址" aria-label="收藏当前网址" aria-pressed="false" hidden>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m8 2.1 1.85 3.75 4.15.6-3 2.92.71 4.13L8 11.55 4.29 13.5 5 9.37 2 6.45l4.15-.6L8 2.1Z"></path></svg>
+          </button>
+        </div>
+        <button type="submit" class="primary">打开</button>
+      </form>
+      <div class="control-right">
+        <button id="open-collections" type="button">项目收藏</button>
+        <a id="external" class="action-link" target="_blank" rel="noopener noreferrer" hidden>独立打开 ↗</a>
+      </div>
+    </div>
+    <p id="address-error" class="error" hidden role="alert"></p>
+    <small id="direct-note" hidden>未授权联动的站点仅直连预览。</small>
+    <div id="frame-help" hidden>
+      <details><summary>网页没有显示？</summary><p>目标网站可能限制嵌入，也可能尚未启动。请用「独立打开」检查。</p></details>
+    </div>
+  </section>
+
+  <section class="panel catalog-panel" aria-label="选择设备">
+    <div class="catalog-head">
+      <div id="groups" class="groups" role="group" aria-label="设备分类"></div>
+      <div class="catalog-meta">
+        <label class="sr" for="device-search">筛选机型</label>
+        <input id="device-search" class="device-search" type="search" placeholder="筛机型，如 Mate / iPad" autocomplete="off">
+        <span id="selection-status" class="subtle" role="status"></span>
+        <button id="arrange-board" type="button" class="meta-btn" hidden>整理排列</button>
+        <button id="toggle-catalog" type="button" class="meta-btn" aria-expanded="true" aria-controls="catalog-body">收起设备</button>
+      </div>
+    </div>
+    <div id="catalog-body" class="catalog-body">
+      <div id="device-cards" class="device-cards" role="group" aria-label="机型和视口"></div>
+      <p id="search-empty" class="subtle search-empty" hidden>没有匹配的机型，换个关键词试试。</p>
+      <div class="catalog-actions">
+        <button id="more-devices" type="button" aria-controls="device-cards" aria-expanded="false" hidden>展开更多</button>
+        <button id="custom-device" type="button">＋ 自定义移动设备</button>
+      </div>
+    </div>
+  </section>
+
+  <main id="stage" aria-label="项目预览" tabindex="0"><div id="board"><p id="no-device">选择上方机型开始预览</p></div></main>
+</div>
+
+<footer id="single-footer" class="canvas-zoom" aria-label="预览缩放">
+  <div class="canvas-zoom-inner">
+    <div id="global-modes" hidden><strong>全部设备</strong></div><div class="zoom-meta">
+      <strong id="single-device" class="active-device-name"></strong>
+      <span id="single-dimensions" class="dimensions"></span>
+      <span id="single-note" class="size-note" role="status"></span>
+    </div>
+    <div class="zoom-controls">
+      <button type="button" id="single-actual" data-zoom="actual" aria-pressed="false">实物尺寸</button>
+      <button type="button" id="single-handheld" data-zoom="handheld" aria-pressed="false">握持观感</button>
+      <button type="button" id="single-fit" data-zoom="fit" aria-pressed="true">适应窗口</button>
+      <button type="button" id="zoom-out" class="step-btn" title="缩小 10%" aria-label="缩小 10%">−</button>
+      <label class="zoom-slider">
+        <span class="sr">缩放比例</span>
+        <input id="single-range" type="range" min="1" max="250" value="100" aria-valuetext="100%">
+      </label>
+      <button type="button" id="zoom-in" class="step-btn" title="放大 10%" aria-label="放大 10%">+</button>
+      <button type="button" id="single-readout" class="readout-btn" title="点击恢复 100%">100%</button>
+      <button id="zoom-more" type="button" title="尺寸与校准" aria-label="尺寸与校准"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h1m6 0h1m6 0h1"/></svg></button><div class="fly" id="zoom-options" popover></div><button type="button" id="save-handheld-quick" class="save-handheld-btn" hidden>存为握持观感</button>
+      <details id="handheld-panel" class="ruler-panel handheld-panel">
+        <summary id="handheld-summary">握持设置</summary>
+        <div class="popover-card">
+          <strong>握持观感</strong>
+          <p id="handheld-status" class="subtle"></p>
+          <p class="subtle">把真机拿在平时刷手机的距离，拖动滑杆或手机边框调到视觉上差不多大，再点击保存。保存后，所有手机、折叠屏和平板都会按同一视距同步缩放。</p>
+          <div class="actions">
+            <button type="button" id="save-handheld" class="primary">保存当前为握持观感</button>
+            <button type="button" id="clear-handheld" hidden>清除握持观感</button>
+          </div>
+        </div>
+      </details>
+      <details id="quick-ruler" class="ruler-panel">
+        <summary>校准</summary>
+        <form id="quick-ruler-form" novalidate>
+          <p id="quick-ruler-help" class="subtle"></p>
+          <div class="ruler-scroll"><div id="quick-ruler-line" class="ruler" aria-hidden="true"></div></div>
+          <label>用尺量线段宽度（毫米）<input name="length" type="number" min="1" max="500" step="any" required></label>
+          <p id="quick-ruler-error" class="error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="submit" class="primary">应用校准</button>
+            <button type="button" id="quick-clear-ruler" hidden>清除实测</button>
+          </div>
+        </form>
+      </details>
+    </div>
+  </div>
+</footer>
+
+<template id="preview-tile">
+  <article class="tile">
+    <div class="frame-space">
+      <div class="frame-clip">
+        <div class="device-shell">
+          <div class="glass">
+            <div class="device-statusbar" aria-hidden="true">
+              <div class="sb-left"><span class="sb-time">9:41</span><span class="sb-date"></span></div>
+              <div class="sb-center"><span class="sb-cutout"></span></div>
+              <div class="sb-right">
+                <span class="sb-net">5G</span>
+                <svg class="sb-signal" viewBox="0 0 18 12"><rect x="1" y="8" width="2.6" height="3.5" rx=".8"></rect><rect x="5.2" y="6" width="2.6" height="5.5" rx=".8"></rect><rect x="9.4" y="3.5" width="2.6" height="8" rx=".8"></rect><rect x="13.6" y="1" width="2.6" height="10.5" rx=".8"></rect></svg>
+                <svg class="sb-wifi" viewBox="0 0 16 12"><path d="M1.5 4.2a10.2 10.2 0 0 1 13 0M3.8 6.8a6.8 6.8 0 0 1 8.4 0M6.4 9.4a2.8 2.8 0 0 1 3.2 0"></path><circle cx="8" cy="11" r="1"></circle></svg>
+                <span class="sb-battery"><span class="sb-battery-level"></span></span>
+              </div>
+            </div>
+            <div class="desktop-chrome" aria-hidden="true" hidden>
+              <span class="dc-dots"><i></i><i></i><i></i></span>
+              <span class="dc-url"></span>
+            </div>
+            <div class="viewport-host">
+              <div class="empty">
+                <button type="button" class="empty-focus">输入网址开始预览</button>
+                <span class="empty-size"></span>
+                <div class="empty-quick" hidden></div>
+              </div>
+            </div>
+            <div class="screen-cutout-overlay" aria-hidden="true"></div>
+            <div class="home-indicator" aria-hidden="true"><span></span></div>
+            <div class="fold-crease" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+      <div class="zoom-hud" aria-hidden="true" hidden></div>
+      <div class="frame-edge" data-resize="left" aria-hidden="true"></div>
+      <div class="frame-edge" data-resize="right" aria-hidden="true"></div>
+      <div class="frame-edge" data-resize="bottom" aria-hidden="true"></div>
+      <div class="frame-edge" data-resize="bottom-left" aria-hidden="true"></div>
+      <div class="frame-edge" data-resize="bottom-right" aria-hidden="true"></div>
+      <button type="button" class="frame-edge" data-resize="move" title="拖动移动，双击居中"></button>
+      <div class="frame-actions" role="group" aria-label="设备操作">
+        <span class="frame-badge"></span>
+        <button type="button" class="change-project" popovertarget="device-project-menu" aria-controls="device-project-menu" aria-expanded="false">更换项目 <span aria-hidden="true">▾</span></button>
+        <button type="button" class="tile-refresh" aria-label="刷新当前设备" title="刷新当前设备"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
+        <button type="button" class="rotate-device" aria-pressed="false"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-5l2 3m0-6v6h-6M4 15l7-5 6 8-7 5z"/></svg></button>
+        <button type="button" class="reset-size"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button><button type="button" class="tile-more" title="更多设备操作" aria-label="更多设备操作"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h1m6 0h1m6 0h1"/></svg></button><div class="fly tile-options" popover><button type="button" class="toggle-statusbar">状态栏</button><a class="action-link tile-external" target="_blank" rel="noopener noreferrer">独立打开 ↗</a>
+        <button type="button" class="remove-device">移除设备</button></div>
+      </div>
+      <div class="frame-error error" role="status" hidden>网页没有显示。<a target="_blank" rel="noopener noreferrer">独立打开 ↗</a></div>
+    </div>
+  </article>
+</template>
+
+<dialog id="collections-dialog" aria-labelledby="collections-title">
+  <div class="dialog-head"><h2 id="collections-title">项目收藏</h2><button type="button" data-close="collections-dialog">关闭</button></div>
+  <ul id="collections-list" class="collections-list"></ul>
+  <p id="collections-empty" class="subtle" hidden>还没有收藏。可以保存当前网址，或手动添加。</p>
+  <form id="collection-form" novalidate>
+    <label>项目名称<input name="label" maxlength="80" required></label>
+    <label>网址<input name="url" type="text" inputmode="url" required></label>
+    <p id="collection-error" class="error" role="alert" hidden></p>
+    <div class="actions"><button type="submit" class="primary" id="save-collection">保存收藏</button>
+      <button type="button" id="new-collection" hidden>添加另一项</button></div>
+  </form>
+</dialog>
+
+<div id="device-project-menu" popover="auto" role="region" aria-label="设备项目">
+  <strong id="device-scope"></strong><button id="use-current-project" class="project-choice" type="button">使用顶部网址</button>
+  <ul id="device-project-options" aria-label="项目收藏"></ul>
+  <p id="device-project-empty" class="subtle" hidden>还没有收藏</p>
+  <form id="device-project-form" novalidate>
+    <div class="device-project-url">
+      <input aria-label="自定义网址" name="url" type="text" inputmode="url" placeholder="输入自定义网址">
+      <button type="submit">打开</button>
+    </div>
+    <p id="device-project-error" class="error" role="alert" hidden></p>
+  </form>
+  <button id="device-reload" class="project-choice" type="button" hidden>刷新当前网页</button>
+  <a id="device-external" class="action-link" target="_blank" rel="noopener noreferrer" hidden>独立打开当前网页 ↗</a>
+</div>
+
+<dialog id="monitor-dialog" aria-labelledby="monitor-title">
+  <div class="dialog-head"><h2 id="monitor-title">显示器设置</h2><button type="button" data-close="monitor-dialog">关闭</button></div>
+  <label>当前显示器 <select id="profiles"></select></label>
+  <p id="auto-note" class="subtle"></p>
+  <details id="detected-group"><summary>其他检测结果</summary><section id="detected-display" class="detected-display" aria-label="识别到的规格" hidden>
+    <strong id="detected-model"></strong><p id="detected-spec" class="subtle"></p>
+    <div class="actions"><button type="button" id="confirm-display">使用这个尺寸</button>
+      <a id="vendor-lookup" class="action-link" target="_blank" rel="noopener noreferrer">查厂商规格 ↗</a></div>
+  <div id="switch-warning" hidden><p>切换后将按规格估算，原校准仍保存在当前配置中。</p><div class="actions"><button id="keep-scale">保留校准</button><button id="use-spec">使用规格估算</button></div></div>
+  </section></details>
+  <div class="actions"><button type="button" id="add-monitor">添加显示器</button><button type="button" id="edit-monitor" hidden>编辑规格</button><button type="button" id="remove-monitor" hidden>移除此配置</button></div>
+  <details class="monitor-presets-block"><summary>常见显示器规格</summary>
+    <p class="subtle">快速套用常见屏幕参数（填入后核对输出分辨率即可保存）：</p>
+    <div id="monitor-presets" class="monitor-presets" role="group" aria-label="常见屏幕参数预设"></div>
+  </details>
+  <form id="monitor-form" hidden novalidate>
+    <label>显示器名称 <input name="label" maxlength="60" required></label>
+    <label>尺寸依据 <select name="basis"><option value="width">可视宽度</option><option value="diagonal">对角线</option></select></label>
+    <div class="columns">
+      <label id="width-field">可视宽度（毫米） <input name="widthMm" type="number" min="50" max="4000" step="any"></label>
+      <label id="diagonal-field" hidden>对角线（英寸） <input name="diagonalIn" type="number" min="3" max="150" step="any"></label>
+      <label>输出宽（像素） <input name="widthPx" type="number" min="200" max="32768" step="1"></label>
+      <label>输出高（像素） <input name="heightPx" type="number" min="200" max="32768" step="1"></label>
+    </div>
+    <p class="subtle">曲面屏优先填写厂商公布的可视宽度。只有像素间距时，用横向像素数乘以像素间距。</p>
+    <p id="monitor-error" class="error" role="alert" hidden></p>
+    <button type="submit" class="primary">保存规格</button>
+  </form>
+  <details id="ruler-panel">
+    <summary>用尺核对</summary>
+    <p class="subtle" id="ruler-help"></p>
+    <div class="ruler-scroll"><div id="ruler-line" class="ruler" aria-hidden="true"></div></div>
+    <form id="ruler-form" novalidate>
+      <label>线段实测长度（毫米） <input name="length" type="number" min="1" max="500" step="any" required></label>
+      <p id="ruler-error" class="error" role="alert" hidden></p>
+      <div class="actions"><button type="submit" class="primary">应用校准</button><button id="clear-ruler" type="button" hidden>清除实测</button></div>
+    </form>
+  </details>
+</dialog>
+
+<dialog id="custom-dialog" aria-labelledby="custom-title">
+  <div class="dialog-head"><h2 id="custom-title">自定义移动设备</h2><button type="button" data-close="custom-dialog">关闭</button></div>
+  <form id="custom-form" novalidate>
+    <div class="columns">
+      <label>网页宽（像素） <input name="w" type="number" min="200" max="2400" required></label>
+      <label>网页高（像素） <input name="h" type="number" min="200" max="2400" required></label>
+      <label>可视宽（毫米，可选） <input name="wm" type="number" min="15" max="700" step="any"></label>
+      <label>可视高（毫米，可选） <input name="hm" type="number" min="15" max="700" step="any"></label>
+    </div>
+    <p class="subtle">要使用「实际大小」，请一起填写可视宽和高。</p>
+    <p id="custom-error" class="error" role="alert" hidden></p>
+    <button type="submit" class="primary">应用</button>
+  </form>
+</dialog>
+
+<dialog id="desktop-dialog" aria-labelledby="desktop-title">
+  <div class="dialog-head"><h2 id="desktop-title">自定义桌面视口</h2><button type="button" data-close="desktop-dialog">关闭</button></div>
+  <form id="desktop-form" novalidate>
+    <div class="columns">
+      <label>桌面网页宽（像素） <input name="width" type="number" min="200" max="7680" required></label>
+      <label>桌面网页高（像素） <input name="height" type="number" min="200" max="7680" required></label>
+    </div>
+    <p id="desktop-error" class="error" role="alert" hidden></p>
+    <button type="submit" class="primary">应用</button>
+  </form>
+</dialog>
+</body>
+</html>
