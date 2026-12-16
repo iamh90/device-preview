@@ -21,7 +21,7 @@ Start your own development server separately. Paste its URL into Device Preview,
 ## Size and placement
 
 - **Actual size** uses your display profile. In Display, enter the visible width and output resolution or check the line against a ruler. The measurement takes priority.
-- **Set in-hand size** matches how large the phone looks at your normal viewing distance. Adjust zoom and save.
+- **In hand** matches how large the phone looks at your normal viewing distance. Adjust zoom and save.
 - Drag the top edge to move a device and the sides or bottom to resize. Fit changes the zoom while preserving the CSS viewport.
 - To use as an agent skill, place the complete folder at .agents/skills/device-preview/ in a compatible project, reload skills and ask the agent to open your project with Device Preview.
 

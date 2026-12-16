@@ -34,15 +34,6 @@ const customForm = element('custom-form');
 const rulerLine = element('ruler-line');
 const quickRuler = element('quick-ruler');
 const quickRulerLine = element('quick-ruler-line');
-let sizing = null;
-const guide = element('guide');
-element('guide-save').onclick = saveCurrentAsHandheld;
-element('guide-close').onclick = () => {
-  if (sizing) workspace.frames.get(sizing.key).zoom = sizing.zoom;
-  sizing = null;
-  rememberWorkspace();
-  render();
-};
 const singleFooter = element('single-footer');
 const singleDevice = element('single-device');
 const singleDimensions = element('single-dimensions');
@@ -101,8 +92,10 @@ state.theme = state.theme === 'dark' ? 'dark' : 'light';
 state.catalogCollapsed = true;
 state.syncEnabled = state.syncEnabled !== false;
 state.showStatusBar = state.showStatusBar !== false;
-state.handheld = Number.isFinite(state.handheld?.ratio) && state.handheld.ratio >= .01 && state.handheld.ratio <= 2.5
+// Older releases saved the slider ceiling as a global default.
+state.handheld = (state.handheld?.version === 2 || state.handheld?.ratio !== 2.5) && Number.isFinite(state.handheld?.ratio) && state.handheld.ratio >= .01 && state.handheld.ratio <= 2.5
   ? {
+    version: 2,
     ratio: state.handheld.ratio,
     basis: state.handheld.basis === 'physical' ? 'physical' : 'css',
     sampleLabel: typeof state.handheld.sampleLabel === 'string' ? state.handheld.sampleLabel : '',
@@ -1013,22 +1006,24 @@ function measureTile(tile, density, available) {
   }
   const zoom = zoomLimits(device.geometry, device.layout[0], device.desktop ? null : density, available);
   const canFull = device.desktop || Boolean(zoom.actual);
-  const handheldRatio = !device.desktop && state.handheld?.ratio ? state.handheld.ratio : null;
   let active = settings.zoom.mode;
-  if (active === 'handheld' && !handheldRatio) active = canFull ? 'full' : 'fit';
+  if (device.desktop && active === 'handheld') active = 'full';
   if (active === 'full' && !canFull) active = 'fit';
-  const percent = active === 'fit'
-    ? zoom.fitPercent
-    : active === 'handheld'
-      ? clampPercent(handheldRatio * 100)
-      : active === 'full'
-        ? 100
-        : settings.zoom.percent;
-  const canvasScale = active === 'fit'
-    ? zoom.fit
-    : active === 'handheld'
-      ? zoom.base * (percent / 100)
-      : zoom.base * percent / 100;
+  let percent = active === 'fit' ? zoom.fitPercent : active === 'full' ? 100 : settings.zoom.percent;
+  let canvasScale = active === 'fit' ? zoom.fit : zoom.base * percent / 100;
+  if (active === 'handheld') {
+    // Estimated eye distances: 60 cm to the monitor, 35 cm to a phone.
+    // Unconfirmed monitor data only affects this estimate, never Actual size.
+    const detected = !density && !screenNeedsCheck && !pinchZoomed() && canUseDetectedDisplay()
+      ? pixelsPerMillimetre(systemDisplay, devicePixelRatio) : null;
+    const physical = zoom.actual ?? zoomLimits(device.geometry, device.layout[0], detected, available).actual;
+    const target = state.handheld && (state.handheld.basis === 'css' || physical)
+      ? state.handheld.ratio * (state.handheld.basis === 'css' ? 1 : physical)
+      : physical ? physical * (60 / 35) : zoom.base;
+    canvasScale = Math.min(target, zoom.base * 2.5,
+      available.width / device.geometry.bodyWidth, available.height / device.geometry.bodyHeight);
+    percent = clampPercent(100 * canvasScale / zoom.base);
+  }
   const width = device.geometry.bodyWidth * canvasScale;
   const height = device.geometry.bodyHeight * canvasScale;
   return { device, rotated, zoom, active, canFull, percent, canvasScale, width, height, position: settings.position };
@@ -1157,16 +1152,10 @@ function renderFooter(tile, spec, density) {
   }
   const hasHandheld = Boolean(state.handheld?.ratio);
   const handheldPercent = hasHandheld ? clampPercent(state.handheld.ratio * 100) : null;
-  if (sizing?.key !== tile.key || hasHandheld) sizing = null;
-  guide.hidden = !sizing;
-  singleHandheld.textContent = hasHandheld ? tr('握持观感') : tr('设置握持观感');
-  element('guide-save').textContent = tr('保存') + ' ' + percent + '%';
+  singleHandheld.textContent = tr('握持观感');
   singleHandheld.hidden = Boolean(device.desktop);
-  singleHandheld.classList.toggle('needs-setup', !hasHandheld);
   singleHandheld.setAttribute('aria-pressed', String(active === 'handheld'));
-  singleHandheld.title = hasHandheld
-    ? tr('已保存握持观感（') + handheldPercent + '% ' + (state.handheld.basis === 'physical' ? tr('实物') : tr('基准')) + (state.handheld.sampleLabel ? tr(' · 基于 ') + state.handheld.sampleLabel : '') + '）'
-    : tr('还没有保存握持观感，点击了解并手动调准保存');
+  singleHandheld.title = tr('模拟平时手持设备时看到的大小，空间不足时自动缩小。');
   singleFit.setAttribute('aria-pressed', String(multi ? workspace.fitAll : active === 'fit'));
   singleRange.min = String(zoom.min);
   singleRange.max = String(zoom.max);
@@ -1183,7 +1172,7 @@ function renderFooter(tile, spec, density) {
     ? tr('当前已保存：') + handheldPercent + '%' + (state.handheld.basis === 'physical' ? tr(' 实物尺寸') : tr(' 缩放基准')) +
       (state.handheld.sampleLabel ? tr('（基于 ') + state.handheld.sampleLabel + '）' : '') +
       (state.handheld.basis !== 'physical' && density ? tr('。已配置显示器参数，可重新保存一次以跨机型精确同步。') : '')
-    : tr('尚未保存。当前画布为 ') + percent + tr('%，调到眼看与握持真机相近后点击保存即可。');
+    : tr('自动估算');
   saveHandheldButton.textContent = hasHandheld ? tr('更新握持观感（当前 ') + percent + '%）' : tr('保存当前为握持观感（') + percent + '%）';
   clearHandheldButton.hidden = !hasHandheld;
   const showQuickRuler = !device.desktop && hasSize;
@@ -1284,6 +1273,7 @@ function saveCurrentAsHandheld() {
   if (!tile?.metrics || tile.metrics.device.desktop) return;
   const ratio = Math.max(.01, Math.min(2.5, tile.metrics.percent / 100));
   state.handheld = {
+    version: 2,
     ratio,
     basis: tile.metrics.zoom.actual ? 'physical' : 'css',
     sampleLabel: tile.metrics.device.label,
@@ -1310,13 +1300,7 @@ singleActual.addEventListener('click', () => {
 singleHandheld.addEventListener('click', () => {
   const tile = selectedTile();
   if (!tile || tile.metrics?.device.desktop) return;
-  if (!state.handheld?.ratio) {
-    sizing ??= { key: tile.key, zoom: {...workspace.frames.get(tile.key).zoom} };
-    render();
-    element('single-range').focus();
-    return;
-  }
-  setZoom(tile, 'handheld', clampPercent(state.handheld.ratio * 100));
+  setZoom(tile, 'handheld');
   rememberWorkspace();
   render();
   if (tile.metrics) showZoomHud(tile, tile.metrics.percent, tile.metrics.device.layout);
@@ -1326,7 +1310,7 @@ saveHandheldButton.addEventListener('click', saveCurrentAsHandheld);
 clearHandheldButton.addEventListener('click', () => {
   state.handheld = null;
   for (const [key, frame] of workspace.frames) {
-    if (frame.zoom?.mode === 'handheld') frame.zoom = { mode: 'full', percent: 100 };
+    if (frame.zoom?.mode === 'handheld') frame.zoom.percent = 100;
   }
   handheldPanel.open = false;
   remember();
