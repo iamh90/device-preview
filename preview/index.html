@@ -226,20 +226,21 @@
 
 <dialog id="monitor-dialog" aria-labelledby="monitor-title">
   <div class="dialog-head"><h2 id="monitor-title">显示器设置</h2><button type="button" data-close="monitor-dialog">关闭</button></div>
-  <label>当前显示器 <select id="profiles"></select></label>
+  <div class="monitor-choice">
+    <label>当前显示器 <select id="profiles"></select></label>
+    <button type="button" id="add-monitor">添加显示器</button>
+  </div>
   <p id="auto-note" class="subtle"></p>
-  <details id="detected-group"><summary>其他检测结果</summary><section id="detected-display" class="detected-display" aria-label="识别到的规格" hidden>
+  <section id="detected-display" class="detected-display" aria-label="识别到的规格" hidden>
     <strong id="detected-model"></strong><p id="detected-spec" class="subtle"></p>
     <div class="actions"><button type="button" id="confirm-display">使用这个尺寸</button>
       <a id="vendor-lookup" class="action-link" target="_blank" rel="noopener noreferrer">查厂商规格 ↗</a></div>
   <div id="switch-warning" hidden><p>切换后将按规格估算，原校准仍保存在当前配置中。</p><div class="actions"><button id="keep-scale">保留校准</button><button id="use-spec">使用规格估算</button></div></div>
-  </section></details>
-  <div class="actions"><button type="button" id="add-monitor">添加显示器</button><button type="button" id="edit-monitor" hidden>编辑规格</button><button type="button" id="remove-monitor" hidden>移除此配置</button></div>
-  <details class="monitor-presets-block"><summary>常见显示器规格</summary>
-    <p class="subtle">快速套用常见屏幕参数（填入后核对输出分辨率即可保存）：</p>
-    <div id="monitor-presets" class="monitor-presets" role="group" aria-label="常见屏幕参数预设"></div>
-  </details>
+  </section>
+  <div class="actions" id="profile-actions"><button type="button" id="edit-monitor" hidden>编辑规格</button><button type="button" id="remove-monitor" hidden>移除此配置</button></div>
   <form id="monitor-form" hidden novalidate>
+    <strong>常见显示器规格</strong>
+    <div id="monitor-presets" class="monitor-presets" role="group" aria-label="常见屏幕参数预设"></div>
     <label>显示器名称 <input name="label" maxlength="60" required></label>
     <label>尺寸依据 <select name="basis"><option value="width">可视宽度</option><option value="diagonal">对角线</option></select></label>
     <div class="columns">
@@ -250,10 +251,10 @@
     </div>
     <p class="subtle">曲面屏优先填写厂商公布的可视宽度。只有像素间距时，用横向像素数乘以像素间距。</p>
     <p id="monitor-error" class="error" role="alert" hidden></p>
-    <button type="submit" class="primary">保存规格</button>
+    <button type="submit" class="primary">保存规格</button> <button type="button" id="cancel-monitor">取消</button>
   </form>
-  <details id="ruler-panel">
-    <summary>用尺核对</summary>
+  <section id="ruler-panel">
+    <strong>用尺核对</strong>
     <p class="subtle" id="ruler-help"></p>
     <div class="ruler-scroll"><div id="ruler-line" class="ruler" aria-hidden="true"></div></div>
     <form id="ruler-form" novalidate>
@@ -261,7 +262,7 @@
       <p id="ruler-error" class="error" role="alert" hidden></p>
       <div class="actions"><button type="submit" class="primary">应用校准</button><button id="clear-ruler" type="button" hidden>清除实测</button></div>
     </form>
-  </details>
+  </section>
 </dialog>
 
 <dialog id="custom-dialog" aria-labelledby="custom-title">

@@ -1450,18 +1450,21 @@ function renderMonitor() {
     profilePicker.replaceChildren(new Option(tr('系统自动识别'), 'auto'),
       ...state.profiles.map(profile => new Option(profile.label, profile.id)));
   }
+  const autoLabel = [tr('系统自动识别'), systemDisplay?.model || systemDisplay?.modelCode].filter(Boolean).join(' · ');
+  if (profilePicker.options[0].text !== autoLabel) profilePicker.options[0].text = autoLabel;
   profilePicker.value = state.profile;
   const profile = selectedProfile();
   const spec = displaySpec();
   const width = monitorWidth(spec);
   const density = pixelsPerMillimetre(spec, devicePixelRatio);
   const note = element('auto-note');
+  note.removeAttribute('title');
   note.replaceChildren();
   if (!spec || screenNeedsCheck) {
     note.textContent = screenNeedsCheck ? tr('显示器已变化，请选择对应配置或用尺核对。') : tr('请添加显示器规格或用尺核对。');
   } else {
     const fields = [[tr('当前依据'), spec.calibration ? tr('已校准 · 实体尺') : tr('规格估算')]];
-    if (density) fields.push([tr('生效比例'), density.toFixed(4) + tr(' CSS 像素 / 毫米')]);
+    if (density) note.title = tr('生效比例') + ' ' + density.toFixed(4) + tr(' CSS 像素 / 毫米');
     if (width) fields.push([tr('规格可视区域'), width.toFixed(3) + ' × ' +
       (spec.heightMm || width * spec.heightPx / spec.widthPx).toFixed(3) + ' mm'],
       [tr('输出分辨率'), spec.widthPx + ' × ' + spec.heightPx]);
@@ -1473,7 +1476,7 @@ function renderMonitor() {
       note.append(row);
     }
   }
-  element('detected-group').hidden = !systemDisplay;
+  element('profile-actions').hidden = !profile;
   renderDetectedDisplay();
   element('edit-monitor').hidden = !profile;
   element('remove-monitor').hidden = !profile;
@@ -1802,7 +1805,9 @@ function renderDetectedDisplay() {
   confirm.hidden = !canUseDetectedDisplay();
   const confirmed = state.profile === 'auto' && displaySpec() === info;
   confirm.textContent = confirmed ? tr('已采用此尺寸') : tr('使用这个尺寸');
-  confirm.disabled = confirmed;
+  confirm.hidden ||= confirmed;
+  element('detected-model').hidden = state.profile === 'auto';
+  if (confirmed) element('detected-spec').textContent = info.source === 'vendor' ? tr('厂商规格') : tr('Windows 上报（厘米级）');
   element('vendor-lookup').href = info.modelCode === 'SAM7257' ? neoG8Specifications
     : 'https://www.google.com/search?q=' + encodeURIComponent((info.model || info.modelCode) + ' ' + info.modelCode + ' manufacturer official active display size');
 }
@@ -1877,6 +1882,11 @@ element('monitor-open').addEventListener('click', () => {
   void refreshDisplay();
 });
 profilePicker.addEventListener('change', () => {
+  if (profilePicker.value === 'auto' && selectedProfile()?.calibration && canUseDetectedDisplay()) {
+    profilePicker.value = state.profile;
+    element('confirm-display').click();
+    return;
+  }
   state.profile = profilePicker.value;
   screenNeedsCheck = false;
   if (selectedProfile()) selectedProfile().signature = screenSignature();
@@ -1892,6 +1902,7 @@ function setBasis() {
 }
 monitorForm.elements.basis.addEventListener('change', setBasis);
 function editMonitor(profile) {
+  warning.hidden = true;
   editing = profile ?? null;
   monitorForm.reset();
   const fields = monitorForm.elements;
@@ -1904,6 +1915,10 @@ function editMonitor(profile) {
   monitorForm.hidden = false;
   fields.label.focus();
 }
+element('cancel-monitor').onclick = () => {
+  monitorForm.hidden = true;
+  element(editing ? 'edit-monitor' : 'add-monitor').focus();
+};
 element('add-monitor').addEventListener('click', () => editMonitor());
 element('edit-monitor').addEventListener('click', () => editMonitor(selectedProfile()));
 
@@ -1922,9 +1937,9 @@ for (const [label, diagonalIn, widthPx, heightPx] of monitorQuickPresets) {
   button.type = 'button';
   button.textContent = label;
   button.addEventListener('click', () => {
-    editMonitor();
+    setError('monitor-error', '');
     const fields = monitorForm.elements;
-    fields.label.value = label;
+    if (!editing) fields.label.value = label;
     fields.basis.value = 'diagonal';
     setBasis();
     fields.diagonalIn.value = String(diagonalIn);

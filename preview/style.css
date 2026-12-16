@@ -1319,11 +1319,7 @@ iframe {
 .ruler-panel .popover-card .actions {
   margin-top: 10px;
 }
-.monitor-presets-block {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
+
 .monitor-presets {
   display: flex;
   flex-wrap: wrap;
@@ -1435,7 +1431,17 @@ dialog label { display: grid; gap: 4px; margin-block: 8px; }
 #global-modes strong{font-weight:500}
 #auto-note span{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-block:5px}
 #auto-note strong{color:var(--ink);font-variant-numeric:tabular-nums}
-#monitor-dialog summary{cursor:pointer;font-weight:600;padding-block:9px}
+.monitor-choice { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px }
+.monitor-choice label { margin:0; min-width:0 }
+#monitor-dialog :is(input,select) { min-width:0; width:100% }
+#monitor-dialog:has(#monitor-form:not([hidden])) > :is(.monitor-choice,#auto-note,#profile-actions,#detected-display,#ruler-panel) { display:none }
+#monitor-form { border:0 }
+#monitor-presets { margin-block:10px }
+#detected-display { border:0; margin:0 0 8px; padding:0; overflow-wrap:anywhere }
+#detected-display:has(#confirm-display[hidden]) {display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:6px}
+#detected-spec {margin:4px 0}
+#monitor-dialog .actions {flex-wrap:wrap}
+#monitor-dialog label {grid-template-columns:minmax(0,1fr)}
 #switch-warning{color:var(--ink);padding:8px;background:var(--selected);border-radius:8px}
 #monitor-dialog{max-height:90dvh;overflow:auto}
 @media(max-width:720px){
