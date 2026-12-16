@@ -1499,7 +1499,12 @@ dialog label { display: grid; gap: 4px; margin-block: 8px; }
 
 #guide:not([hidden]){display:flex;align-items:center;gap:6px;padding:7px 10px;font-size:13px;justify-content:center;background:var(--surface);border-bottom:1px solid var(--line)}
 #guide button,#language{white-space:nowrap;flex:none}
-#language{font-weight:600}
+#language button{width:34px;min-height:28px;padding:2px}
+@media(max-width:480px){
+  #language button{width:28px}
+  .topbar-actions{flex-wrap:nowrap}
+  .brand h1{white-space:normal}
+}
 @media(max-width:480px){
  .brand-icon{display:none}
  .topbar-inner{flex-wrap:nowrap}

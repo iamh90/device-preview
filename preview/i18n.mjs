@@ -264,11 +264,15 @@ function translate(root) {
 }
 document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
 if (lang === 'en') translate(document);
-const toggle = document.getElementById('language');
-toggle.textContent = lang === 'en' ? '中文' : 'EN';
-toggle.title = lang === 'en' ? '切换到中文' : 'Switch to English';
-toggle.onclick = () => {
-  try { localStorage.setItem(key, lang === 'en' ? 'zh' : 'en'); }
-  catch { toggle.textContent = lang === 'en' ? 'Storage blocked' : '浏览器存储不可用'; return; }
-  location.reload();
-};
+const languages = document.getElementById('language');
+languages.setAttribute('aria-label', lang === 'en' ? 'Language' : '语言');
+for (const button of languages.querySelectorAll('[data-lang]')) {
+  const target = button.dataset.lang;
+  button.setAttribute('aria-pressed', String(target === lang));
+  button.onclick = () => {
+    if (target === lang) return;
+    try { localStorage.setItem(key, target); }
+    catch { alert(lang === 'en' ? 'Browser storage is unavailable.' : '浏览器存储不可用。'); return; }
+    location.reload();
+  };
+}

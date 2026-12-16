@@ -25,7 +25,10 @@
       <div class="segmented" role="group" aria-label="主题">
         <button id="theme-light" type="button" aria-pressed="true" title="白色" aria-label="白色"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button><button id="theme-dark" type="button" aria-pressed="false" title="黑色" aria-label="黑色"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
       </div>
-      <button type="button" id="language">EN</button>
+      <div class="segmented" id="language" role="group" aria-label="语言">
+        <button type="button" lang="zh-CN" data-lang="zh" aria-label="简体中文" title="简体中文">中</button>
+        <button type="button" lang="en" data-lang="en" aria-label="English" title="English">EN</button>
+      </div>
     </div>
   </div>
 </header>
