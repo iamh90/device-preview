@@ -16,7 +16,7 @@ node preview/server.mjs
 
 [http://127.0.0.1:5360/](http://127.0.0.1:5360/)
 
-Start your own development server separately. Paste its URL into Device Preview, choose Open, expand the device list and select a second device. Choose Fit all to compare layouts. The top-right button switches between English and Chinese and remembers your choice.
+Start your own development server separately. Paste its URL into Device Preview, choose Open all, expand the device list and select a second device. Choose Fit all to compare layouts. The top-right button switches between English and Chinese and remembers your choice.
 
 ## Size and placement
 
