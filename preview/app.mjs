@@ -1,3 +1,4 @@
+import { tr, modelName } from './i18n.mjs';
 import { deviceHardware, presets, previewGeometry, rotateDevice } from './devices.mjs';
 import {
   calibrate,
@@ -33,6 +34,15 @@ const customForm = element('custom-form');
 const rulerLine = element('ruler-line');
 const quickRuler = element('quick-ruler');
 const quickRulerLine = element('quick-ruler-line');
+let sizing = null;
+const guide = element('guide');
+element('guide-save').onclick = saveCurrentAsHandheld;
+element('guide-close').onclick = () => {
+  if (sizing) workspace.frames.get(sizing.key).zoom = sizing.zoom;
+  sizing = null;
+  rememberWorkspace();
+  render();
+};
 const singleFooter = element('single-footer');
 const singleDevice = element('single-device');
 const singleDimensions = element('single-dimensions');
@@ -70,7 +80,7 @@ const catalog = new Map(presets.map(([id, label, width, height]) => {
   const millimetresPerPixel = geometry.screenWidthMm / width;
   return [id, {
     id,
-    label,
+    label: modelName(label),
     type,
     layout: [width, height],
     geometry,
@@ -102,7 +112,7 @@ state.handheld = Number.isFinite(state.handheld?.ratio) && state.handheld.ratio 
 const maximumTiles = 4;
 const visibleCards = 8;
 const groups = ['手机', '折叠屏手机', '平板', '桌面'];
-const desktopLabels = { fluid: '跟随窗口', fhd: '1080p / FHD', qhd: '1440p / QHD', uhd: '4K / UHD', custom: '自定义桌面视口' };
+const desktopLabels = { fluid: tr('跟随窗口'), fhd: '1080p / FHD', qhd: '1440p / QHD', uhd: '4K / UHD', custom: tr('自定义桌面视口') };
 const desktopKey = id => 'desktop:' + id;
 const legacyDesktop = Object.hasOwn(desktopPresets, state.desktop) || (state.desktop === 'custom' && state.desktopCustom)
   ? state.desktop : 'fluid';
@@ -152,7 +162,7 @@ function deviceFor(key) {
     return {
       ...state.custom,
       id: 'custom',
-      label: '自定义移动设备',
+      label: tr('自定义移动设备'),
       type: '手机',
       geometry: customGeometry(state.custom.layout, state.custom.screenMm),
       hardware: deviceHardware('custom', '手机'),
@@ -234,7 +244,7 @@ const canUseDetectedDisplay = () => !screen.isExtended && Boolean(monitorWidth(s
 const displaySpec = () => screenNeedsCheck ? null : selectedProfile() ??
   (canUseDetectedDisplay() && state.confirmedDisplay === displayIdentity(systemDisplay) ? systemDisplay : null);
 const pinchZoomed = () => Math.abs((visualViewport?.scale ?? 1) - 1) > .01;
-const mm = values => values.map(value => value.toFixed(1)).join(' × ') + ' 毫米';
+const mm = values => values.map(value => value.toFixed(1)).join(' × ') + tr(' 毫米');
 
 function setError(id, message, field) {
   const el = element(id);
@@ -291,7 +301,7 @@ function makeDeviceIcon(type) {
 
 function selectionMessage(message = '', warning = false) {
   const status = element('selection-status');
-  status.textContent = message || '已选 ' + workspace.devices.length + ' / ' + maximumTiles + ' 台';
+  status.textContent = message || tr('已选 ') + workspace.devices.length + ' / ' + maximumTiles + tr(' 台');
   status.classList.toggle('is-warning', Boolean(warning && message));
 }
 
@@ -303,7 +313,7 @@ function renderCatalogCollapse() {
   const collapsed = state.catalogCollapsed;
   catalogPanel.classList.toggle('is-collapsed', collapsed);
   catalogBody.hidden = collapsed;
-  toggleCatalogButton.textContent = collapsed ? '展开设备' : '收起设备';
+  toggleCatalogButton.textContent = collapsed ? tr('展开设备') : tr('收起设备');
   toggleCatalogButton.setAttribute('aria-expanded', String(!collapsed));
 }
 
@@ -332,8 +342,8 @@ function renderCatalog(restoreKey) {
       if (!device) return false;
       const haystack = [
         device.label,
-        device.type,
-        device.layout ? device.layout.join('x') + ' ' + sizeText(device.layout) : '跟随窗口 自适应',
+        tr(device.type),
+        device.layout ? device.layout.join('x') + ' ' + sizeText(device.layout) : tr('跟随窗口 自适应'),
       ].join(' ').toLowerCase();
       return haystack.includes(query);
     });
@@ -353,9 +363,9 @@ function renderCatalog(restoreKey) {
     const text = document.createElement('div');
     text.className = 'card-text';
     const name = document.createElement('strong');
-    name.textContent = key === 'custom' ? '自定义移动设备' : device.label;
+    name.textContent = key === 'custom' ? tr('自定义移动设备') : device.label;
     const dimensions = document.createElement('span');
-    dimensions.textContent = device.layout ? sizeText(device.layout) : '自适应画布';
+    dimensions.textContent = device.layout ? sizeText(device.layout) : tr('自适应画布');
     text.append(name, dimensions);
     card.append(makeDeviceIcon(device.type), text);
     card.addEventListener('click', () => selectDevice(key));
@@ -365,14 +375,14 @@ function renderCatalog(restoreKey) {
   searchEmpty.hidden = !query || cards.length > 0;
   const more = element('more-devices');
   more.hidden = Boolean(query) || keys.length <= visibleCards;
-  more.textContent = expanded ? '收起' : '展开全部 ' + keys.length + ' 项';
+  more.textContent = expanded ? tr('收起') : tr('展开全部 ') + keys.length + tr(' 项');
   more.setAttribute('aria-expanded', String(expanded));
   const custom = element('custom-device');
   const desktop = group === '桌面';
   custom.hidden = Boolean(query) || (group !== '手机' && !desktop);
   custom.textContent = (desktop ? state.desktopCustom : state.custom)
-    ? (desktop ? '编辑自定义桌面视口' : '编辑自定义尺寸')
-    : (desktop ? '＋ 自定义桌面视口' : '＋ 自定义移动设备');
+    ? (desktop ? tr('编辑自定义桌面视口') : tr('编辑自定义尺寸'))
+    : (desktop ? tr('＋ 自定义桌面视口') : tr('＋ 自定义移动设备'));
   arrangeBoardButton.hidden = workspace.devices.length === 0;
   selectionMessage();
   renderCatalogCollapse();
@@ -396,7 +406,7 @@ function selectDevice(key, restoreKey = key) {
     if (workspace.active === key) workspace.active = workspace.devices.at(-1);
   } else {
     if (workspace.devices.length >= maximumTiles) {
-      selectionMessage('最多同时预览 ' + maximumTiles + ' 台，请先移除一台。', true);
+      selectionMessage(tr('最多同时预览 ') + maximumTiles + tr(' 台，请先移除一台。'), true);
       return;
     }
     workspace.devices.push(key);
@@ -419,7 +429,7 @@ for (const type of groups) {
   button.type = 'button';
   button.className = 'group-tab';
   const label = document.createElement('span');
-  label.textContent = type;
+  label.textContent = tr(type);
   const count = document.createElement('span');
   count.className = 'tab-count';
   button.append(label, count);
@@ -544,7 +554,7 @@ function mixedProjects() {
 function syncAddressActions() {
   element('mixed').hidden = !mixedProjects();
   element('direct-note').hidden = !state.syncEnabled || ![...tiles.values()].some(t => tileUrl(t) && !proxyPathFor(tileUrl(t)));
-  element('project').querySelector('[type=submit]').textContent = mixedProjects() ? '全部打开' : '打开';
+  element('project').querySelector('[type=submit]').textContent = mixedProjects() ? tr('全部打开') : tr('打开');
   clearAddressButton.hidden = !address && !addressInput.value.trim();
   reloadPreviewButton.hidden = ![...tiles.values()].some(tileUrl);
   element('external').hidden = !address;
@@ -556,7 +566,7 @@ function syncAddressActions() {
   if (candidate) {
     const existing = readCollections().find(entry => entry.url === candidate);
     bookmarkButton.setAttribute('aria-pressed', String(Boolean(existing)));
-    const tip = existing ? '已收藏：' + existing.label + '（点击管理）' : '收藏当前网址';
+    const tip = existing ? tr('已收藏：') + existing.label + tr('（点击管理）') : tr('收藏当前网址');
     bookmarkButton.title = tip;
     bookmarkButton.setAttribute('aria-label', tip);
   }
@@ -697,15 +707,15 @@ function bindFly(button, panel, above = false) {
     if (panel.matches(':popover-open')) position();
   });
 }
-bindFly(syncToggleButton, element('sync-options'));
+
 bindFly(element('top-more'), element('top-options'));
 bindFly(element('zoom-more'), element('zoom-options'), true);
 const compact = matchMedia('(max-width: 720px)');
 const themeGroup = element('theme-dark').parentElement;
 const topOptions = element('top-options');
 const footOptions = element('zoom-options');
-element('monitor-open').title = '显示器设置';
-element('monitor-open').setAttribute('aria-label', '显示器设置');
+element('monitor-open').title = tr('显示器设置');
+element('monitor-open').setAttribute('aria-label', tr('显示器设置'));
 function responsiveControls() {
   for (const panel of [topOptions, footOptions]) if (panel.matches(':popover-open')) panel.hidePopover();
   if (compact.matches) topOptions.append(globalStatusToggleButton, themeGroup);
@@ -717,53 +727,26 @@ function responsiveControls() {
   footOptions.append(singleDimensions, saveHandheldQuick, handheldPanel, quickRuler);
   renderTopToggles();
 }
-const modes = {
-  scroll: state.syncScroll ?? state.syncEnabled,
-  navigate: state.syncNavigate ?? state.syncEnabled,
-  click: false, input: false,
-};
-state.syncEnabled = modes.scroll || modes.navigate;
+const modes = { scroll: true, navigate: true, click: true, input: true };
 function sendModes(tile) {
   if (state.syncEnabled) tile.frame.contentWindow?.postMessage({ __dpSync: 1, kind: 'modes', modes }, location.origin);
 }
 function renderTopToggles() {
   syncToggleButton.setAttribute('aria-pressed', String(state.syncEnabled));
-  const label = !state.syncEnabled ? '未同步' : modes.click || modes.input ? '自定义同步' :
-    modes.scroll && modes.navigate ? '滚动与跳转' : modes.scroll ? '同步滚动' : '同步跳转';
-  syncToggleButton.textContent = (compact.matches && state.syncEnabled ? '同步' : label) + ' ▾';
-  syncToggleButton.title = label + ' · 同页同步设置';
-  element('sync-stop').textContent = state.syncEnabled ? '全部关闭' : '恢复默认同步';
-  for (const input of document.querySelectorAll('[data-sync]')) input.checked = modes[input.dataset.sync];
+  syncToggleButton.textContent = state.syncEnabled ? tr('同步开') : tr('同步关');
   globalStatusToggleButton.setAttribute('aria-pressed', String(state.showStatusBar));
-  globalStatusToggleButton.textContent = state.showStatusBar ? '状态栏：显示' : '状态栏：收起';
+  globalStatusToggleButton.textContent = state.showStatusBar ? tr('状态栏：显示') : tr('状态栏：收起');
 }
 renderTopToggles();
 
 responsiveControls();
 compact.addEventListener('change', responsiveControls);
-function updateModes() {
-  const previous = state.syncEnabled;
-  state.syncEnabled = Object.values(modes).some(Boolean);
-  state.syncScroll = modes.scroll;
-  state.syncNavigate = modes.navigate;
+syncToggleButton.onclick = () => {
+  state.syncEnabled = !state.syncEnabled;
   remember();
   renderTopToggles();
-  for (const tile of tiles.values()) {
-    if (previous !== state.syncEnabled && tileUrl(tile)) setTileAddress(tile, true);
-    else sendModes(tile);
-  }
-}
-element('sync-options').addEventListener('change', event => {
-  const key = event.target.dataset.sync;
-  if (Object.hasOwn(modes, key)) {
-    modes[key] = event.target.checked;
-    updateModes();
-  }
-});
-element('sync-stop').onclick = () => {
-  modes.scroll = modes.navigate = !state.syncEnabled;
-  modes.click = modes.input = false;
-  updateModes();
+  for (const tile of tiles.values()) if (tileUrl(tile)) setTileAddress(tile, true);
+  syncAddressActions();
 };
 globalStatusToggleButton.addEventListener('click', () => {
   state.showStatusBar = !state.showStatusBar;
@@ -1067,7 +1050,7 @@ function renderTile(tile, activeKey) {
   const hostHeight = device.desktop ? screenHeight : Math.max(1, screenHeight - statusPxHeight);
   const frameLogicHeight = device.desktop ? layoutHeight : Math.max(120, layoutHeight - statusLogicHeight);
 
-  tile.root.setAttribute('aria-label', device.label + (rotated ? '（横屏）' : ''));
+  tile.root.setAttribute('aria-label', device.label + (rotated ? tr('（横屏）') : ''));
   tile.root.classList.toggle('active-tile', tile.key === activeKey);
   tile.root.style.zIndex = String(tile.key === activeKey ? maximumTiles + 1 : workspace.devices.indexOf(tile.key) + 1);
   tile.root.style.left = position.x + 'px';
@@ -1091,7 +1074,7 @@ function renderTile(tile, activeKey) {
   tile.desktopChrome.hidden = !device.desktop || !showBar;
   if (!tile.statusBar.hidden) {
     tile.statusBar.style.height = statusPxHeight + 'px';
-    tile.sbDate.textContent = hardware.os === 'ipados' ? '11月24日' : '';
+    tile.sbDate.textContent = hardware.os === 'ipados' ? tr('11月24日') : '';
   }
   if (!tile.desktopChrome.hidden) {
     tile.desktopChrome.style.height = statusPxHeight + 'px';
@@ -1099,26 +1082,26 @@ function renderTile(tile, activeKey) {
     tile.desktopUrl.textContent = live ? live.replace(/^https?:\/\//i, '') : 'about:blank';
   }
 
-  tile.moveHandle.setAttribute('aria-label', device.label + '，拖动移动，双击居中，方向键移动，Home 居中');
+  tile.moveHandle.setAttribute('aria-label', device.label + tr('，拖动移动，双击居中，方向键移动，Home 居中'));
   tile.badge.textContent = device.label + ' · ' + layoutWidth + '×' + layoutHeight + ' · ' + percent + '%';
-  tile.toggleStatus.textContent = device.desktop ? (showBar ? '收起顶栏' : '显示顶栏') : (showBar ? '收起状态栏' : '显示状态栏');
+  tile.toggleStatus.textContent = device.desktop ? (showBar ? tr('收起顶栏') : tr('显示顶栏')) : (showBar ? tr('收起状态栏') : tr('显示状态栏'));
   tile.toggleStatus.setAttribute('aria-pressed', String(showBar));
   tile.toggleStatus.title = settings.statusBar === 'auto' && !showBar && (tile.autoHint.fullscreen || tile.autoHint.hasBuiltinStatusBar)
-    ? '检测到当前页面已自带状态栏或全屏，已自动收起'
-    : '切换当前设备的状态栏显示或收起';
+    ? tr('检测到当前页面已自带状态栏或全屏，已自动收起')
+    : tr('切换当前设备的状态栏显示或收起');
   tile.rotate.hidden = Boolean(device.desktop);
   tile.rotate.setAttribute('aria-pressed', String(Boolean(rotated)));
-  tile.rotate.setAttribute('aria-label', rotated ? '切回竖屏' : '旋转为横屏');
+  tile.rotate.setAttribute('aria-label', rotated ? tr('切回竖屏') : tr('旋转为横屏'));
   tile.rotate.title = tile.rotate.getAttribute('aria-label');
   const liveUrl = tile.currentLiveUrl || tileUrl(tile);
   const link = tile.root.querySelector('.tile-external');
   link.hidden = !liveUrl;
   if (liveUrl) link.href = liveUrl;
   tile.root.querySelector('.tile-refresh').disabled = !liveUrl;
-  tile.reset.setAttribute('aria-label', device.desktop ? '原始像素' : '实物尺寸');
-  tile.reset.title = device.desktop ? '恢复原始像素' : canFull ? '按 1:1 真实物理尺寸显示' : (device.screenMm ? '点击设置屏幕参数以启用 1:1 实物尺寸' : '点击填写设备实物毫米尺寸');
-  tile.remove.setAttribute('aria-label', '移除 ' + device.label);
-  tile.frame.title = device.label + ' 网页预览';
+  tile.reset.setAttribute('aria-label', device.desktop ? tr('原始像素') : tr('实物尺寸'));
+  tile.reset.title = device.desktop ? tr('恢复原始像素') : canFull ? tr('按 1:1 真实物理尺寸显示') : (device.screenMm ? tr('点击设置屏幕参数以启用 1:1 实物尺寸') : tr('点击填写设备实物毫米尺寸'));
+  tile.remove.setAttribute('aria-label', tr('移除 ') + device.label);
+  tile.frame.title = device.label + tr(' 网页预览');
   tile.emptySize.textContent = layoutWidth + ' × ' + layoutHeight + ' px';
 
   setBox(tile.shell, [width, height]);
@@ -1135,24 +1118,24 @@ function renderFooter(tile, spec, density) {
   }
   const { device, rotated, zoom, active, percent, canFull } = tile.metrics;
   const hasSize = Boolean(device.screenMm);
-  singleDevice.textContent = device.label + (rotated ? '（横屏）' : '');
-  singleDimensions.textContent = device.desktop ? sizeText(device.layout) + ' 逻辑像素'
-    : hasSize ? '亮屏 ' + mm(device.screenMm) + (device.bodyMm ? ' · 机身 ' + mm(device.bodyMm) : '')
-      : '网页尺寸 ' + sizeText(device.layout) + ' px';
-  singleNote.textContent = device.desktop ? '' : pinchZoomed() ? '请恢复手势缩放后核对实物尺寸'
-    : screenNeedsCheck ? '显示器已变化，请重新选择或核对'
-    : !hasSize ? '填写实物宽高后可使用实物尺寸'
-    : spec?.calibration ? '已校准' : density ? '规格估算' : '点击「实物尺寸」设置屏幕参数';
+  singleDevice.textContent = device.label + (rotated ? tr('（横屏）') : '');
+  singleDimensions.textContent = device.desktop ? sizeText(device.layout) + tr(' 逻辑像素')
+    : hasSize ? tr('亮屏 ') + mm(device.screenMm) + (device.bodyMm ? tr(' · 机身 ') + mm(device.bodyMm) : '')
+      : tr('网页尺寸 ') + sizeText(device.layout) + ' px';
+  singleNote.textContent = device.desktop ? '' : pinchZoomed() ? tr('请恢复手势缩放后核对实物尺寸')
+    : screenNeedsCheck ? tr('显示器已变化，请重新选择或核对')
+    : !hasSize ? tr('填写实物宽高后可使用实物尺寸')
+    : spec?.calibration ? tr('已校准') : density ? tr('规格估算') : tr('点击「实物尺寸」设置屏幕参数');
   if (compact.matches && !density && !device.desktop && hasSize && !screenNeedsCheck && !pinchZoomed()) {
-    singleNote.textContent = '待设置显示器';
+    singleNote.textContent = tr('待设置显示器');
   }
   singleNote.hidden = !singleNote.textContent;
-  singleActual.textContent = device.desktop ? '原始像素' : '实物尺寸';
+  singleActual.textContent = device.desktop ? tr('原始像素') : tr('实物尺寸');
   singleActual.disabled = false;
   singleActual.classList.toggle('needs-setup', !canFull);
   singleActual.title = canFull
-    ? (device.desktop ? '按 100% 原始 CSS 像素显示' : '按当前显示器参数 1:1 还原真机物理尺寸')
-    : (device.screenMm ? '尚未确认显示器参数，点击立即设置' : '点击填写自定义设备的物理毫米尺寸');
+    ? (device.desktop ? tr('按 100% 原始 CSS 像素显示') : tr('按当前显示器参数 1:1 还原真机物理尺寸'))
+    : (device.screenMm ? tr('尚未确认显示器参数，点击立即设置') : tr('点击填写自定义设备的物理毫米尺寸'));
   singleActual.setAttribute('aria-pressed', String(active === 'full'));
   const global = element('global-modes');
   const multi = tiles.size > 1;
@@ -1165,21 +1148,25 @@ function renderFooter(tile, spec, density) {
   }
   global.hidden = !multi;
   singleFooter.classList.toggle('multi', multi);
-  singleFit.textContent = multi ? '全部适应' : '适应窗口';
+  singleFit.textContent = multi ? tr('全部适应') : tr('适应窗口');
   if (multi) {
-    singleActual.textContent = mobile.length ? '全部实物尺寸' : '全部原始像素';
-    singleActual.title = mobile.length ? '所有移动设备恢复实物尺寸，桌面保持原有视口' : '所有桌面恢复原始像素';
+    singleActual.textContent = mobile.length ? tr('全部实物尺寸') : tr('全部原始像素');
+    singleActual.title = mobile.length ? tr('所有移动设备恢复实物尺寸，桌面保持原有视口') : tr('所有桌面恢复原始像素');
     singleActual.setAttribute('aria-pressed', String(!workspace.fitAll &&
       (mobile.length ? mobile : [...tiles.values()]).every(t => t.metrics.active === 'full')));
   }
   const hasHandheld = Boolean(state.handheld?.ratio);
   const handheldPercent = hasHandheld ? clampPercent(state.handheld.ratio * 100) : null;
+  if (sizing?.key !== tile.key || hasHandheld) sizing = null;
+  guide.hidden = !sizing;
+  singleHandheld.textContent = hasHandheld ? tr('握持观感') : tr('设置握持观感');
+  element('guide-save').textContent = tr('保存') + ' ' + percent + '%';
   singleHandheld.hidden = Boolean(device.desktop);
   singleHandheld.classList.toggle('needs-setup', !hasHandheld);
   singleHandheld.setAttribute('aria-pressed', String(active === 'handheld'));
   singleHandheld.title = hasHandheld
-    ? '已保存握持观感（' + handheldPercent + '% ' + (state.handheld.basis === 'physical' ? '实物' : '基准') + (state.handheld.sampleLabel ? ' · 基于 ' + state.handheld.sampleLabel : '') + '）'
-    : '还没有保存握持观感，点击了解并手动调准保存';
+    ? tr('已保存握持观感（') + handheldPercent + '% ' + (state.handheld.basis === 'physical' ? tr('实物') : tr('基准')) + (state.handheld.sampleLabel ? tr(' · 基于 ') + state.handheld.sampleLabel : '') + '）'
+    : tr('还没有保存握持观感，点击了解并手动调准保存');
   singleFit.setAttribute('aria-pressed', String(multi ? workspace.fitAll : active === 'fit'));
   singleRange.min = String(zoom.min);
   singleRange.max = String(zoom.max);
@@ -1188,23 +1175,23 @@ function renderFooter(tile, spec, density) {
   zoomOutButton.disabled = percent <= zoom.min;
   zoomInButton.disabled = percent >= zoom.max;
   singleReadout.textContent = percent + '%';
-  singleReadout.title = canFull ? '点击恢复 100% ' + (device.desktop ? '原始像素' : '实物尺寸') : '点击恢复 100%';
+  singleReadout.title = canFull ? tr('点击恢复 100% ') + (device.desktop ? tr('原始像素') : tr('实物尺寸')) : tr('点击恢复 100%');
   saveHandheldQuick.hidden = Boolean(device.desktop) || active !== 'manual' || (hasHandheld && handheldPercent === percent);
   handheldPanel.hidden = Boolean(device.desktop);
   if (handheldPanel.hidden) handheldPanel.open = false;
   handheldStatus.textContent = hasHandheld
-    ? '当前已保存：' + handheldPercent + '%' + (state.handheld.basis === 'physical' ? ' 实物尺寸' : ' 缩放基准') +
-      (state.handheld.sampleLabel ? '（基于 ' + state.handheld.sampleLabel + '）' : '') +
-      (state.handheld.basis !== 'physical' && density ? '。已配置显示器参数，可重新保存一次以跨机型精确同步。' : '')
-    : '尚未保存。当前画布为 ' + percent + '%，调到眼看与握持真机相近后点击保存即可。';
-  saveHandheldButton.textContent = hasHandheld ? '更新握持观感（当前 ' + percent + '%）' : '保存当前为握持观感（' + percent + '%）';
+    ? tr('当前已保存：') + handheldPercent + '%' + (state.handheld.basis === 'physical' ? tr(' 实物尺寸') : tr(' 缩放基准')) +
+      (state.handheld.sampleLabel ? tr('（基于 ') + state.handheld.sampleLabel + '）' : '') +
+      (state.handheld.basis !== 'physical' && density ? tr('。已配置显示器参数，可重新保存一次以跨机型精确同步。') : '')
+    : tr('尚未保存。当前画布为 ') + percent + tr('%，调到眼看与握持真机相近后点击保存即可。');
+  saveHandheldButton.textContent = hasHandheld ? tr('更新握持观感（当前 ') + percent + '%）' : tr('保存当前为握持观感（') + percent + '%）';
   clearHandheldButton.hidden = !hasHandheld;
   const showQuickRuler = !device.desktop && hasSize;
   quickRuler.hidden = !showQuickRuler;
   if (!showQuickRuler) quickRuler.open = false;
   quickRulerLine.style.width = (density ? density * 50 : 180) + 'px';
-  element('quick-ruler-help').textContent = pinchZoomed() ? '请先恢复浏览器手势缩放。' :
-    (density ? '目标 50 毫米。' : '把尺贴近屏面。') + '量线段两端，填写实测毫米数。';
+  element('quick-ruler-help').textContent = pinchZoomed() ? tr('请先恢复浏览器手势缩放。') :
+    (density ? tr('目标 50 毫米。') : tr('把尺贴近屏面。')) + tr('量线段两端，填写实测毫米数。');
   element('quick-clear-ruler').hidden = !selectedProfile()?.calibration;
 }
 
@@ -1324,9 +1311,9 @@ singleHandheld.addEventListener('click', () => {
   const tile = selectedTile();
   if (!tile || tile.metrics?.device.desktop) return;
   if (!state.handheld?.ratio) {
-    if (!footOptions.matches(':popover-open')) footOptions.showPopover();
-    handheldPanel.open = true;
-    saveHandheldButton.focus();
+    sizing ??= { key: tile.key, zoom: {...workspace.frames.get(tile.key).zoom} };
+    render();
+    element('single-range').focus();
     return;
   }
   setZoom(tile, 'handheld', clampPercent(state.handheld.ratio * 100));
@@ -1410,7 +1397,7 @@ document.addEventListener('pointerdown', event => {
 function renderMonitor() {
   if (!Array.from(profilePicker.options).some(option => option.value === state.profile) ||
       profilePicker.options.length !== state.profiles.length + 1) {
-    profilePicker.replaceChildren(new Option('系统自动识别', 'auto'),
+    profilePicker.replaceChildren(new Option(tr('系统自动识别'), 'auto'),
       ...state.profiles.map(profile => new Option(profile.label, profile.id)));
   }
   profilePicker.value = state.profile;
@@ -1421,13 +1408,13 @@ function renderMonitor() {
   const note = element('auto-note');
   note.replaceChildren();
   if (!spec || screenNeedsCheck) {
-    note.textContent = screenNeedsCheck ? '显示器已变化，请选择对应配置或用尺核对。' : '请添加显示器规格或用尺核对。';
+    note.textContent = screenNeedsCheck ? tr('显示器已变化，请选择对应配置或用尺核对。') : tr('请添加显示器规格或用尺核对。');
   } else {
-    const fields = [['当前依据', spec.calibration ? '已校准 · 实体尺' : '规格估算']];
-    if (density) fields.push(['生效比例', density.toFixed(4) + ' CSS 像素 / 毫米']);
-    if (width) fields.push(['规格可视区域', width.toFixed(3) + ' × ' +
+    const fields = [[tr('当前依据'), spec.calibration ? tr('已校准 · 实体尺') : tr('规格估算')]];
+    if (density) fields.push([tr('生效比例'), density.toFixed(4) + tr(' CSS 像素 / 毫米')]);
+    if (width) fields.push([tr('规格可视区域'), width.toFixed(3) + ' × ' +
       (spec.heightMm || width * spec.heightPx / spec.widthPx).toFixed(3) + ' mm'],
-      ['输出分辨率', spec.widthPx + ' × ' + spec.heightPx]);
+      [tr('输出分辨率'), spec.widthPx + ' × ' + spec.heightPx]);
     for (const [key,value] of fields) {
       const row = document.createElement('span');
       const label = document.createElement('strong');
@@ -1442,8 +1429,8 @@ function renderMonitor() {
   element('remove-monitor').hidden = !profile;
   element('clear-ruler').hidden = !profile?.calibration;
   rulerLine.style.width = (density ? density * 50 : 180) + 'px';
-  element('ruler-help').textContent = pinchZoomed() ? '请先恢复浏览器手势缩放。' :
-    (density ? '目标 50 毫米。' : '把尺贴近屏面。') + '量线段两端，填写实测毫米数。线段较长时可以横向滚动。';
+  element('ruler-help').textContent = pinchZoomed() ? tr('请先恢复浏览器手势缩放。') :
+    (density ? tr('目标 50 毫米。') : tr('把尺贴近屏面。')) + tr('量线段两端，填写实测毫米数。线段较长时可以横向滚动。');
 }
 
 async function refreshDisplay() {
@@ -1502,8 +1489,8 @@ function readCollections() {
 function openProject(url, reload = false, approved = false) {
   if (!approved && mixedProjects()) {
     const dialog = element('replace-dialog');
-    element('replace-title').textContent = (url ? '统一切换' : '清空') + ' ' + tiles.size + ' 台设备的网址？';
-    element('replace-yes').textContent = url ? '全部切换' : '全部清空';
+    element('replace-title').textContent = (url ? tr('统一切换') : tr('清空')) + ' ' + tiles.size + tr(' 台设备的网址？');
+    element('replace-yes').textContent = url ? tr('全部切换') : tr('全部清空');
     element('replace-yes').onclick = () => {
       dialog.close();
       openProject(url, reload, true);
@@ -1525,7 +1512,7 @@ function showCollectionForm(entry) {
   editedCollection = entry?.id ?? null;
   collectionForm.elements.label.value = entry?.label ?? '';
   collectionForm.elements.url.value = entry?.url ?? addressInput.value.trim();
-  element('save-collection').textContent = entry ? '保存修改' : '保存收藏';
+  element('save-collection').textContent = entry ? tr('保存修改') : tr('保存收藏');
   element('new-collection').hidden = !entry;
   setError('collection-error', '');
 }
@@ -1546,16 +1533,16 @@ function renderCollections() {
     });
     const edit = document.createElement('button');
     edit.type = 'button';
-    edit.textContent = '编辑';
-    edit.setAttribute('aria-label', '编辑 ' + entry.label);
+    edit.textContent = tr('编辑');
+    edit.setAttribute('aria-label', tr('编辑 ') + entry.label);
     edit.addEventListener('click', () => {
       showCollectionForm(entry);
       collectionForm.elements.label.focus();
     });
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.textContent = '删除';
-    remove.setAttribute('aria-label', '删除 ' + entry.label);
+    remove.textContent = tr('删除');
+    remove.setAttribute('aria-label', tr('删除 ') + entry.label);
     remove.addEventListener('click', () => {
       save('localStorage', collectionsKey, readCollections().filter(item => item.id !== entry.id));
       if (editedCollection === entry.id) showCollectionForm();
@@ -1601,7 +1588,7 @@ collectionForm.addEventListener('submit', event => {
   const name = label.value.trim();
   const target = savedUrl(url.value);
   if (!name || !target) {
-    setError('collection-error', name ? '请输入有效的网址。' : '请输入项目名称。', name ? url : label);
+    setError('collection-error', name ? tr('请输入有效的网址。') : tr('请输入项目名称。'), name ? url : label);
     return;
   }
   const list = readCollections();
@@ -1668,7 +1655,7 @@ function openDeviceProject(tile, anchor) {
   if (sameMenu) return;
   deviceProjectKey = tile.key;
   deviceProjectAnchor = anchor;
-  element('device-scope').textContent = tile.metrics.device.label + ' · 仅此设备';
+  element('device-scope').textContent = tile.metrics.device.label + tr(' · 仅此设备');
   populateDeviceProjectOptions();
   const url = tileUrl(tile);
   deviceProjectForm.elements.url.value = url ?? '';
@@ -1711,7 +1698,7 @@ deviceProjectForm.addEventListener('submit', event => {
   const field = deviceProjectForm.elements.url;
   const url = savedUrl(field.value);
   if (url) applyDeviceProject(url);
-  else setError('device-project-error', '请选择收藏或输入有效的网址。', field);
+  else setError('device-project-error', tr('请选择收藏或输入有效的网址。'), field);
 });
 element('use-current-project').addEventListener('click', () => applyDeviceProject(null));
 deviceReloadButton.addEventListener('click', () => {
@@ -1745,7 +1732,7 @@ element('project').addEventListener('submit', event => {
   event.preventDefault();
   const url = savedUrl(addressInput.value);
   if (url) openProject(url, true);
-  setError('address-error', url ? '' : '请输入有效的网址，例如 http://localhost:5173 或 example.com。', addressInput);
+  setError('address-error', url ? '' : tr('请输入有效的网址，例如 http://localhost:5173 或 example.com。'), addressInput);
 });
 
 const neoG8Specifications = 'https://www.samsung.com/au/monitors/gaming/odyssey-neo-g8-g85nb-32-inch-ls32bg852nexxy/';
@@ -1756,15 +1743,15 @@ function renderDetectedDisplay() {
   if (!systemDisplay) return;
   const info = systemDisplay;
   const width = monitorWidth(info);
-  const size = width && info.heightMm ? width.toFixed(3) + ' × ' + info.heightMm.toFixed(3) + ' 毫米'
-    : width ? '可视宽 ' + width.toFixed(3) + ' 毫米' : '未读到可用的实物尺寸';
+  const size = width && info.heightMm ? width.toFixed(3) + ' × ' + info.heightMm.toFixed(3) + tr(' 毫米')
+    : width ? tr('可视宽 ') + width.toFixed(3) + tr(' 毫米') : tr('未读到可用的实物尺寸');
   element('detected-model').textContent = info.model || info.modelCode;
-  element('detected-spec').textContent = [size, info.widthPx && info.heightPx ? info.widthPx + ' × ' + info.heightPx + ' 像素' : '',
-    info.source === 'vendor' ? '厂商规格' : 'Windows 上报（厘米级）'].filter(Boolean).join(' · ');
+  element('detected-spec').textContent = [size, info.widthPx && info.heightPx ? info.widthPx + ' × ' + info.heightPx + tr(' 像素') : '',
+    info.source === 'vendor' ? tr('厂商规格') : tr('Windows 上报（厘米级）')].filter(Boolean).join(' · ');
   const confirm = element('confirm-display');
   confirm.hidden = !canUseDetectedDisplay();
   const confirmed = state.profile === 'auto' && displaySpec() === info;
-  confirm.textContent = confirmed ? '已采用此尺寸' : '使用这个尺寸';
+  confirm.textContent = confirmed ? tr('已采用此尺寸') : tr('使用这个尺寸');
   confirm.disabled = confirmed;
   element('vendor-lookup').href = info.modelCode === 'SAM7257' ? neoG8Specifications
     : 'https://www.google.com/search?q=' + encodeURIComponent((info.model || info.modelCode) + ' ' + info.modelCode + ' manufacturer official active display size');
@@ -1801,7 +1788,7 @@ desktopForm.addEventListener('submit', event => {
   event.preventDefault();
   const { width, height } = desktopForm.elements;
   const w = inRange(width, true), h = inRange(height, true);
-  if (!w || !h) return setError('desktop-error', '请输入 200–7680 像素的整数宽高。', w ? height : width);
+  if (!w || !h) return setError('desktop-error', tr('请输入 200–7680 像素的整数宽高。'), w ? height : width);
   state.desktopCustom = [w, h];
   element('desktop-dialog').close();
   useCustom(desktopKey('custom'));
@@ -1820,11 +1807,11 @@ customForm.addEventListener('submit', event => {
   const { w, h, wm, hm } = customForm.elements;
   const width = inRange(w, true), height = inRange(h, true);
   const widthMm = inRange(wm), heightMm = inRange(hm);
-  if (!width || !height) return setError('custom-error', '请输入 200–2400 像素的整数宽高。', width ? h : w);
+  if (!width || !height) return setError('custom-error', tr('请输入 200–2400 像素的整数宽高。'), width ? h : w);
   if ((wm.value || hm.value) && (!widthMm || !heightMm)) {
-    return setError('custom-error', '请同时填写有效的可视宽高（15–700 毫米），或将两项留空。', widthMm ? hm : wm);
+    return setError('custom-error', tr('请同时填写有效的可视宽高（15–700 毫米），或将两项留空。'), widthMm ? hm : wm);
   }
-  state.custom = { label: '自定义移动设备', type: '手机', layout: [width, height], screenMm: widthMm && heightMm ? [widthMm, heightMm] : null };
+  state.custom = { label: tr('自定义移动设备'), type: '手机', layout: [width, height], screenMm: widthMm && heightMm ? [widthMm, heightMm] : null };
   element('custom-dialog').close();
   useCustom('custom');
 });
@@ -1871,14 +1858,14 @@ element('add-monitor').addEventListener('click', () => editMonitor());
 element('edit-monitor').addEventListener('click', () => editMonitor(selectedProfile()));
 
 const monitorQuickPresets = [
-  ['14" 笔记本', 14, 2560, 1600],
-  ['15.6" 笔记本', 15.6, 1920, 1080],
-  ['16" 笔记本', 16, 2560, 1600],
+  [tr('14" 笔记本'), 14, 2560, 1600],
+  [tr('15.6" 笔记本'), 15.6, 1920, 1080],
+  [tr('16" 笔记本'), 16, 2560, 1600],
   ['24" FHD', 23.8, 1920, 1080],
   ['27" 2K', 27, 2560, 1440],
   ['27" 4K', 27, 3840, 2160],
   ['32" 4K', 31.5, 3840, 2160],
-  ['34" 带鱼屏', 34, 3440, 1440],
+  [tr('34" 带鱼屏'), 34, 3440, 1440],
 ];
 for (const [label, diagonalIn, widthPx, heightPx] of monitorQuickPresets) {
   const button = document.createElement('button');
@@ -1913,7 +1900,7 @@ monitorForm.addEventListener('submit', event => {
   const measurement = inRange(field);
   if (!label || !measurement || !widthPx || !heightPx) {
     const missing = !label ? fields.label : !measurement ? field : !widthPx ? fields.widthPx : fields.heightPx;
-    return setError('monitor-error', '请补全显示器名称、实物尺寸和输出分辨率。', missing);
+    return setError('monitor-error', tr('请补全显示器名称、实物尺寸和输出分辨率。'), missing);
   }
   const spec = { widthPx, heightPx, [field.name]: measurement };
   if (editing) {
@@ -1948,10 +1935,10 @@ element('remove-monitor').addEventListener('click', () => {
 function applyRulerCalibration(lineEl, field, errorId, onSuccess) {
   const value = inRange(field);
   const width = lineEl.getBoundingClientRect().width;
-  if (pinchZoomed()) return setError(errorId, '请先恢复浏览器手势缩放。', field);
+  if (pinchZoomed()) return setError(errorId, tr('请先恢复浏览器手势缩放。'), field);
   const calibration = calibrate(width, value, devicePixelRatio);
-  if (!calibration) return setError(errorId, '请输入线段实际量到的毫米数。', field);
-  const profile = selectedProfile() ?? addProfile(systemDisplay?.model ?? '本机显示器', displaySpec() ?? {});
+  if (!calibration) return setError(errorId, tr('请输入线段实际量到的毫米数。'), field);
+  const profile = selectedProfile() ?? addProfile(systemDisplay?.model ?? tr('本机显示器'), displaySpec() ?? {});
   Object.assign(profile, { calibration, signature: screenSignature() });
   screenNeedsCheck = false;
   const activeTile = selectedTile();

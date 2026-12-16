@@ -1418,12 +1418,6 @@ dialog label { display: grid; gap: 4px; margin-block: 8px; }
 .fly:popover-open{flex-direction:column;align-items:stretch}
 .fly hr{border:0;border-bottom:1px solid var(--line);width:100%;margin:2px 0}
 #top-options,.tile-options{width:164px}
-#sync-options label{display:flex;align-items:center;justify-content:space-between;min-height:32px;cursor:pointer}
-#sync-options input{appearance:none;width:34px;height:20px;min-height:0;padding:3px;border:0;border-radius:12px;background:var(--muted);cursor:pointer}
-#sync-options input:checked{background:var(--primary)}
-#sync-options input:before{content:'';display:block;background:white;width:14px;height:14px;border-radius:50%}
-#sync-options input:checked:before{margin-left:auto}
-#sync-options p{margin:4px 0}
 .frame-actions .frame-badge{display:none}
 .frame-actions{gap:4px;max-width:none}
 .frame-actions button{padding:3px 7px}
@@ -1502,3 +1496,14 @@ dialog label { display: grid; gap: 4px; margin-block: 8px; }
   #stage{min-height:0}
   .catalog-body{max-height:20dvh}
 }
+
+#guide:not([hidden]){display:flex;align-items:center;gap:6px;padding:7px 10px;font-size:13px;justify-content:center;background:var(--surface);border-bottom:1px solid var(--line)}
+#guide button,#language{white-space:nowrap;flex:none}
+#language{font-weight:600}
+@media(max-width:480px){
+ .brand-icon{display:none}
+ .topbar-inner{flex-wrap:nowrap}
+ .brand h1{font-size:13px}
+ .zoom-controls{flex-wrap:wrap}
+}
+@media(max-width:370px){html[lang=en] .brand h1{font-size:12px;white-space:normal;line-height:1.1}}

@@ -22,6 +22,7 @@ for (const arg of process.argv.slice(2)) {
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
+  ['/i18n.mjs', ['i18n.mjs', 'text/javascript']],
   ['/app.mjs', ['app.mjs', 'text/javascript']],
   ['/devices.mjs', ['devices.mjs', 'text/javascript']],
   ['/scale.mjs', ['scale.mjs', 'text/javascript']],
@@ -130,7 +131,7 @@ async function handleProxy(req, res, resolved) {
     });
   } catch {
     res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
-      .end('无法连接目标网页：' + resolved.targetUrl);
+      .end('Cannot connect / 无法连接目标网页：' + resolved.targetUrl);
     return;
   }
 
@@ -154,7 +155,7 @@ async function handleProxy(req, res, resolved) {
         if (['http:', 'https:'].includes(nextUrl.protocol)) {
           const token = encodeOriginToken(nextUrl.origin);
           if (!decodeOriginToken(token)) {
-            res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('目标跳转到了未授权联动的站点。请关闭同步后直连预览。');
+            res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Redirect blocked. Turn off sync and retry. / 目标跳转到了未授权联动的站点。请关闭同步后直连预览。');
             return;
           }
           outHeaders.location = '/__p/' + token + nextUrl.pathname + nextUrl.search + nextUrl.hash;

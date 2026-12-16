@@ -19,25 +19,17 @@
       <h1>多端尺寸预览</h1>
     </div>
     <div class="topbar-actions">
-      <button id="sync-toggle" type="button" class="toggle-chip" aria-pressed="true" title="同一网页在多台设备间同步滚动、跳转与点击；不同页面自动分开处理">同步操作</button>
+      <button id="sync-toggle" type="button" class="toggle-chip" aria-pressed="true" title="同页同步滚动、跳转、点击和输入。仅使用测试数据，点击可能重复执行。">同步操作</button>
       <button id="global-status-toggle" type="button" class="toggle-chip" aria-pressed="true" title="切换所有设备的系统状态栏/浏览器顶栏显示或收起">设备状态栏</button>
       <button id="monitor-open" type="button"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h20v13H2zM12 17v4m-5 0h10"/></svg><span>显示器设置</span></button><button id="top-more" type="button" title="更多显示选项" aria-label="更多显示选项"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h1m6 0h1m6 0h1"/></svg></button><div id="top-options" class="fly" popover></div>
       <div class="segmented" role="group" aria-label="主题">
         <button id="theme-light" type="button" aria-pressed="true" title="白色" aria-label="白色"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button><button id="theme-dark" type="button" aria-pressed="false" title="黑色" aria-label="黑色"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
       </div>
+      <button type="button" id="language">EN</button>
     </div>
   </div>
 </header>
-<div id="sync-options" popover class="fly" aria-label="同步设置">
-  <strong>同页同步</strong>
-  <label>滚动<input type="checkbox" data-sync="scroll"></label>
-  <label>页面跳转<input type="checkbox" data-sync="navigate"></label>
-  <hr>
-  <label>点击<input type="checkbox" data-sync="click"></label>
-  <label>输入<input type="checkbox" data-sync="input"></label>
-  <p class="subtle">点击与输入仅本次开启。联动点击可能重复触发业务操作。密码、验证码和表单提交不联动。</p>
-  <button id="sync-stop" type="button">全部关闭</button>
-</div>
+
 <dialog id="replace-dialog"><h2 id="replace-title"></h2><p>这会替换各设备单独设置的网址。</p>
 <div class="actions"><button data-close="replace-dialog">取消</button><button class="primary" id="replace-yes">全部切换</button></div></dialog>
 
@@ -101,6 +93,7 @@
 </div>
 
 <footer id="single-footer" class="canvas-zoom" aria-label="预览缩放">
+  <div id="guide" hidden><span>像平时一样拿起真机，调节下方缩放，让两者看起来一样大。</span><button class="primary" id="guide-save">保存</button><button id="guide-close">取消</button></div>
   <div class="canvas-zoom-inner">
     <div id="global-modes" hidden><strong>全部设备</strong></div><div class="zoom-meta">
       <strong id="single-device" class="active-device-name"></strong>
