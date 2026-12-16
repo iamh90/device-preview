@@ -382,7 +382,20 @@ function renderCatalog(restoreKey) {
   if (restoreKey) (findCard(restoreKey) ?? groupButtons.get(group)).focus();
 }
 
+let saveTimer;
+function deferWorkspaceSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(rememberWorkspace, 150);
+}
+function flushWorkspace() {
+  if (saveTimer || [...tiles.values()].some(t => t.drag?.moved)) rememberWorkspace();
+}
+window.addEventListener('pagehide', flushWorkspace);
+singleRange.addEventListener('change', flushWorkspace);
+
 function rememberWorkspace() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
   save('sessionStorage', workspaceKey, { ...workspace, frames: Object.fromEntries(workspace.frames), address });
 }
 
@@ -641,11 +654,13 @@ function scrollTileIntoView(tile) {
 
 function stepZoom(tile, delta) {
   if (!tile?.metrics) return;
-  const next = clampPercent(tile.metrics.percent + delta);
+  const zoom = workspace.frames.get(tile.key).zoom;
+  const current = !workspace.fitAll && zoom.mode === 'manual' ? zoom.percent : tile.metrics.percent;
+  const next = clampPercent(current + delta);
   setZoom(tile, 'manual', next);
-  rememberWorkspace();
-  render();
-  if (tile.metrics) showZoomHud(tile, tile.metrics.percent, tile.metrics.device.layout);
+  deferWorkspaceSave();
+  scheduleRender();
+  showZoomHud(tile, next, tile.metrics.device.layout);
 }
 
 function encodeOriginBase64Url(origin) {
@@ -854,7 +869,7 @@ function makeTile(key) {
     const width = actions.offsetWidth;
     const left = Math.max(view.left + 4, Math.min(view.left + stage.clientWidth - width - 4,
       rect.left + (rect.width - width) / 2));
-    actions.style.left = (left - rect.left) + 'px';
+    return [actions, (left - rect.left) + 'px'];
   };
   root.addEventListener('pointerdown', () => activateTile(tile), true);
   root.addEventListener('focusin', () => activateTile(tile));
@@ -940,6 +955,9 @@ function makeTile(key) {
     if (!axis || tile.drag || event.button !== 0 || !tile.metrics) return;
     event.preventDefault();
     activateTile(tile);
+    // Capture before the first move can leave the narrow edge. Keep the
+    // original target so clicks and double-clicks still reach the handle.
+    try { event.target.setPointerCapture(event.pointerId); } catch { /* Pointer already released */ }
     tile.drag = {
       id: event.pointerId, axis, x: event.clientX, y: event.clientY,
       scrollX: stage.scrollLeft, scrollY: stage.scrollTop, moved: false,
@@ -953,10 +971,9 @@ function makeTile(key) {
     const dy = event.clientY - drag.y + stage.scrollTop - drag.scrollY;
     if (!drag.moved && Math.hypot(dx, dy) < 3) return;
     if (!drag.moved) {
-    commitFit();
+      commitFit();
       drag.moved = true;
       root.classList.add('is-dragging');
-      try { tile.frameSpace.setPointerCapture(event.pointerId); } catch { /* Ignore */ }
     }
     const settings = workspace.frames.get(key);
     settings.pinned = true;
@@ -980,7 +997,10 @@ function makeTile(key) {
     tile.drag = null;
     root.classList.remove('is-dragging');
     if (drag.axis !== 'move' && drag.moved) hideZoomHud(tile);
-    if (drag.moved) rememberWorkspace();
+    if (drag.moved) {
+      rememberWorkspace();
+      scheduleRender();
+    }
     else if (drag.axis === 'move' && event.type === 'pointerup' && event.pointerType !== 'mouse') {
       root.classList.toggle('show-actions');
     }
@@ -1045,15 +1065,43 @@ function renderTile(tile, activeKey) {
   const hostHeight = device.desktop ? screenHeight : Math.max(1, screenHeight - statusPxHeight);
   const frameLogicHeight = device.desktop ? layoutHeight : Math.max(120, layoutHeight - statusLogicHeight);
 
-  tile.root.setAttribute('aria-label', device.label + (rotated ? tr('（横屏）') : ''));
+
   tile.root.classList.toggle('active-tile', tile.key === activeKey);
   tile.root.style.zIndex = String(tile.key === activeKey ? maximumTiles + 1 : workspace.devices.indexOf(tile.key) + 1);
-  tile.root.style.left = position.x + 'px';
-  tile.root.style.top = position.y + 'px';
-  setBox(tile.root, [width, height]);
-  tile.frameSpace.style.setProperty('--edge-x', Math.max(12, 6 + (width - screenWidth) / 2) + 'px');
-  tile.frameSpace.style.setProperty('--edge-y', Math.max(12, 6 + (height - screenHeight) / 2) + 'px');
+  // Keep the iframe's layout origin fixed during a move. Commit it on release.
+  const drag = tile.drag;
+  if (drag?.moved && drag.axis === 'move') {
+    tile.root.style.transform = 'translate3d(' + (position.x - drag.origin.x) + 'px,' +
+      (position.y - drag.origin.y) + 'px,0)';
+  } else {
+    tile.root.style.transform = '';
+    tile.root.style.left = position.x + 'px';
+    tile.root.style.top = position.y + 'px';
+  }
+  // Exclude position and focus: moving a device should not repaint its contents.
+  const size = [width, height, canvasScale, screenHeight, statusPxHeight, layoutWidth, layoutHeight, percent];
+  if (!tile.lastSize || size.some((v, i) => v !== tile.lastSize[i])) {
+    tile.lastSize = size;
+    if (showBar) (device.desktop ? tile.desktopChrome : tile.statusBar).style.height = statusPxHeight + 'px';
+    setBox(tile.root, [width, height]);
+    tile.frameSpace.style.setProperty('--edge-x', Math.max(12, 6 + (width - screenWidth) / 2) + 'px');
+    tile.frameSpace.style.setProperty('--edge-y', Math.max(12, 6 + (height - screenHeight) / 2) + 'px');
 
+    tile.shell.style.setProperty('--shell-scale', String(canvasScale));
+
+    tile.badge.textContent = device.label + ' · ' + layoutWidth + '×' + layoutHeight + ' · ' + percent + '%';
+    setBox(tile.shell, [width, height]);
+    setBox(tile.glass, [screenWidth, screenHeight + (device.desktop ? statusPxHeight : 0)]);
+    tile.frame.style.transform = 'scale(' + (screenWidth / layoutWidth) + ',' + (hostHeight / frameLogicHeight) + ')';
+  }
+
+  // Device labels, hardware and iframe viewport don't change with visual zoom.
+  const inputs = [device.id, device.label, layoutWidth, layoutHeight, frameLogicHeight, rotated,
+    canFull, showBar, settings.statusBar, tile.autoHint.tone, tile.autoHint.fullscreen,
+    tile.autoHint.hasBuiltinStatusBar, tile.currentLiveUrl, tileUrl(tile)];
+  if (tile.lastInputs && inputs.every((v, i) => v === tile.lastInputs[i])) return;
+  tile.lastInputs = inputs;
+  tile.root.setAttribute('aria-label', device.label + (rotated ? tr('（横屏）') : ''));
   tile.shell.dataset.kind = device.geometry.kind;
   tile.shell.dataset.model = device.id;
   tile.shell.dataset.frame = hardware.frame;
@@ -1063,22 +1111,17 @@ function renderTile(tile, activeKey) {
   tile.shell.dataset.statusbar = showBar ? 'shown' : 'hidden';
   tile.shell.dataset.sbTone = tile.autoHint.tone === 'dark' ? 'dark' : 'light';
   tile.shell.dataset.rotated = String(Boolean(rotated));
-  tile.shell.style.setProperty('--shell-scale', String(canvasScale));
-
   tile.statusBar.hidden = device.desktop || !showBar;
   tile.desktopChrome.hidden = !device.desktop || !showBar;
   if (!tile.statusBar.hidden) {
-    tile.statusBar.style.height = statusPxHeight + 'px';
     tile.sbDate.textContent = hardware.os === 'ipados' ? tr('11月24日') : '';
   }
   if (!tile.desktopChrome.hidden) {
-    tile.desktopChrome.style.height = statusPxHeight + 'px';
     const live = tile.currentLiveUrl ?? tileUrl(tile);
     tile.desktopUrl.textContent = live ? live.replace(/^https?:\/\//i, '') : 'about:blank';
   }
 
   tile.moveHandle.setAttribute('aria-label', device.label + tr('，拖动移动，双击居中，方向键移动，Home 居中'));
-  tile.badge.textContent = device.label + ' · ' + layoutWidth + '×' + layoutHeight + ' · ' + percent + '%';
   tile.toggleStatus.textContent = device.desktop ? (showBar ? tr('收起顶栏') : tr('显示顶栏')) : (showBar ? tr('收起状态栏') : tr('显示状态栏'));
   tile.toggleStatus.setAttribute('aria-pressed', String(showBar));
   tile.toggleStatus.title = settings.statusBar === 'auto' && !showBar && (tile.autoHint.fullscreen || tile.autoHint.hasBuiltinStatusBar)
@@ -1099,10 +1142,7 @@ function renderTile(tile, activeKey) {
   tile.frame.title = device.label + tr(' 网页预览');
   tile.emptySize.textContent = layoutWidth + ' × ' + layoutHeight + ' px';
 
-  setBox(tile.shell, [width, height]);
-  setBox(tile.glass, [screenWidth, screenHeight + (device.desktop ? statusPxHeight : 0)]);
   setBox(tile.frame, [layoutWidth, frameLogicHeight]);
-  tile.frame.style.transform = 'scale(' + (screenWidth / layoutWidth) + ',' + (hostHeight / frameLogicHeight) + ')';
 }
 
 function renderFooter(tile, spec, density) {
@@ -1203,8 +1243,12 @@ function fitBoard(placed, available) {
   }
 }
 stage.addEventListener('scroll', () => {
-  for (const tile of tiles.values()) tile.alignActions();
+  alignAllActions();
 }, {passive:true});
+function alignAllActions() {
+  const positions = Array.from(tiles.values(), tile => tile.alignActions());
+  for (const [actions, left] of positions) actions.style.left = left;
+}
 function render() {
   const keys = workspace.devices;
   for (const [key, tile] of tiles) {
@@ -1219,6 +1263,8 @@ function render() {
   const spec = displaySpec();
   const density = pinchZoomed() ? null : pixelsPerMillimetre(spec, devicePixelRatio);
   const available = viewportSize();
+  const stageWidth = stage.clientWidth;
+  const stageHeight = stage.clientHeight;
   const placed = [];
   let changed = false;
   for (const key of keys) {
@@ -1258,15 +1304,17 @@ function render() {
     workspace.fitAll || needed <= available + 1 ? '100%' : needed + 'px';
   const right = Math.max(0, ...placed.map(rect => rect.x + Math.max(rect.width, 212) + margin));
   const bottom = Math.max(0, ...placed.map(rect => rect.y + rect.height + margin));
-  board.style.width = extent(right, stage.clientWidth);
-  board.style.height = extent(bottom, stage.clientHeight);
-  for (const tile of tiles.values()) tile.alignActions();
+  board.style.width = extent(right, stageWidth);
+  board.style.height = extent(bottom, stageHeight);
+  if (![...tiles.values()].some(tile => tile.drag?.moved)) alignAllActions();
   element('no-device').hidden = keys.length > 0;
   arrangeBoardButton.hidden = keys.length === 0;
-  renderFooter(selectedTile(), spec, density);
-  syncAddressActions();
+  const selected = selectedTile();
+  const moving = selected?.drag?.moved && selected.drag.axis === 'move';
+  if (!moving) renderFooter(selected, spec, density);
+  if (!selected?.drag?.moved) syncAddressActions();
   if (element('monitor-dialog').open) renderMonitor();
-  if (changed) rememberWorkspace();
+  if (changed) deferWorkspaceSave();
   if (pendingFocusKey) {
     const targetTile = tiles.get(pendingFocusKey);
     pendingFocusKey = null;
@@ -1360,9 +1408,9 @@ singleRange.addEventListener('input', () => {
   const tile = selectedTile();
   if (!tile) return;
   setZoom(tile, 'manual', singleRange.valueAsNumber);
-  rememberWorkspace();
-  render();
-  if (tile.metrics) showZoomHud(tile, tile.metrics.percent, tile.metrics.device.layout);
+  deferWorkspaceSave();
+  scheduleRender();
+  showZoomHud(tile, singleRange.valueAsNumber, tile.metrics.device.layout);
 });
 quickRuler.addEventListener('keydown', event => {
   if (event.key === 'Escape' && quickRuler.open) {
