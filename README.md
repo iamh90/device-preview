@@ -20,6 +20,8 @@ Start your own development server separately. Paste its URL into Device Preview,
 
 ## Size and placement
 
+On the canvas, scroll vertically, hold Shift to scroll horizontally, or Ctrl (Cmd on Mac) to zoom the board. Ctrl+0 or the canvas percentage resets the view. For direct embeds, use the frame or empty canvas. Alt+wheel on a frame still scales just that device.
+
 - **Actual size** uses your display profile. In Display, enter the visible width and output resolution or check the line against a ruler. The measurement takes priority.
 - **In hand** matches how large the phone looks at your normal viewing distance. Adjust zoom and save.
 - Drag the top edge to move a device and the sides or bottom to resize. Fit changes the zoom while preserving the CSS viewport.

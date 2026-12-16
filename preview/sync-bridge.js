@@ -273,6 +273,22 @@
     }
   });
 
+  // Only forward modified wheel gestures from this trusted preview.
+  window.addEventListener('wheel', event => {
+    if (!event.isTrusted || event.altKey || !(event.ctrlKey || event.metaKey || event.shiftKey)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    post({ kind: 'canvas-wheel', ctrlKey: event.ctrlKey, metaKey: event.metaKey,
+      shiftKey: event.shiftKey, deltaMode: event.deltaMode, deltaX: event.deltaX, deltaY: event.deltaY,
+      x: event.clientX / innerWidth, y: event.clientY / innerHeight });
+  }, { capture: true, passive: false });
+  window.addEventListener('keydown', event => {
+    if (!event.isTrusted || !(event.ctrlKey || event.metaKey) || event.key !== '0' || event.altKey || event.shiftKey) return;
+    if (window.parent.document.getElementById('canvas-reset')?.hidden === false) {
+      event.preventDefault();
+      post({ kind: 'canvas-reset' });
+    }
+  }, true);
   post({ kind: 'ready' });
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {

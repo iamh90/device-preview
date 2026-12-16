@@ -14,6 +14,15 @@ import {
 const element = id => document.getElementById(id);
 const stage = element('stage');
 const board = element('board');
+const canvasReset = element('canvas-reset');
+const extentBox = element('canvas-extent');
+let canvasZoom = 1, canvasLeft = 0, canvasTop = 0, canvasBounds;
+function canvasCenter(width) {
+  return {
+    x: (stage.scrollLeft - canvasLeft) / canvasZoom + Math.max(margin, (stage.clientWidth / canvasZoom - width) / 2),
+    y: (stage.scrollTop - canvasTop) / canvasZoom + topMargin,
+  };
+}
 const addressInput = element('address');
 const clearAddressButton = element('clear-address');
 const reloadPreviewButton = element('reload-preview');
@@ -474,6 +483,7 @@ window.addEventListener('blur', () => {
 });
 toggleCatalogButton.addEventListener('click', () => setCatalogCollapsed(!state.catalogCollapsed));
 arrangeBoardButton.addEventListener('click', () => {
+  resetCanvas();
   for (const frame of workspace.frames.values()) {
     frame.position = null;
     frame.pinned = false;
@@ -625,10 +635,7 @@ function hideZoomHud(tile, delay = 600) {
 function centerTile(tile) {
     commitFit();
   if (!tile.metrics) return;
-  const center = {
-    x: stage.scrollLeft + Math.max(margin, (stage.clientWidth - tile.metrics.width) / 2),
-    y: stage.scrollTop + topMargin,
-  };
+  const center = canvasCenter(tile.metrics.width);
   workspace.frames.get(tile.key).position = cleanPosition(center);
   workspace.frames.get(tile.key).pinned = true;
   rememberWorkspace();
@@ -637,7 +644,9 @@ function centerTile(tile) {
 
 function scrollTileIntoView(tile) {
   if (!tile?.metrics) return;
-  const { position, width, height } = tile.metrics;
+  const m = tile.metrics;
+  const width = m.width * canvasZoom, height = m.height * canvasZoom;
+  const position = { x: m.position.x * canvasZoom + canvasLeft, y: m.position.y * canvasZoom + canvasTop };
   const viewLeft = stage.scrollLeft;
   const viewTop = stage.scrollTop;
   const viewRight = viewLeft + stage.clientWidth;
@@ -805,6 +814,7 @@ function commitFit() {
   }
 }
 function setZoom(tile, mode, percent = 100) {
+  if (mode === 'full' || mode === 'handheld') resetCanvas();
   commitFit();
   workspace.frames.get(tile.key).zoom = { mode, percent: clampPercent(percent) };
 }
@@ -866,10 +876,10 @@ function makeTile(key) {
   tile.alignActions = () => {
     const rect = root.getBoundingClientRect();
     const view = stage.getBoundingClientRect();
-    const width = actions.offsetWidth;
+    const width = actions.offsetWidth * canvasZoom;
     const left = Math.max(view.left + 4, Math.min(view.left + stage.clientWidth - width - 4,
       rect.left + (rect.width - width) / 2));
-    return [actions, (left - rect.left) + 'px'];
+    return [actions, (left - rect.left) / canvasZoom + 'px'];
   };
   root.addEventListener('pointerdown', () => activateTile(tile), true);
   root.addEventListener('focusin', () => activateTile(tile));
@@ -936,7 +946,7 @@ function makeTile(key) {
     if (next === undefined) return;
     commitFit();
     event.preventDefault();
-    const center = { x: stage.scrollLeft + Math.max(margin, (stage.clientWidth - width) / 2), y: stage.scrollTop + topMargin };
+    const center = canvasCenter(width);
     workspace.frames.get(key).position = cleanPosition(next ?? center);
     workspace.frames.get(key).pinned = true;
     rememberWorkspace();
@@ -967,8 +977,8 @@ function makeTile(key) {
   tile.frameSpace.addEventListener('pointermove', event => {
     const drag = tile.drag;
     if (!drag || drag.id !== event.pointerId) return;
-    const dx = event.clientX - drag.x + stage.scrollLeft - drag.scrollX;
-    const dy = event.clientY - drag.y + stage.scrollTop - drag.scrollY;
+    const dx = (event.clientX - drag.x + stage.scrollLeft - drag.scrollX) / canvasZoom;
+    const dy = (event.clientY - drag.y + stage.scrollTop - drag.scrollY) / canvasZoom;
     if (!drag.moved && Math.hypot(dx, dy) < 3) return;
     if (!drag.moved) {
       commitFit();
@@ -1171,7 +1181,7 @@ function renderFooter(tile, spec, density) {
   singleActual.title = canFull
     ? (device.desktop ? tr('按 100% 原始 CSS 像素显示') : tr('按当前显示器参数 1:1 还原真机物理尺寸'))
     : (device.screenMm ? tr('尚未确认显示器参数，点击立即设置') : tr('点击填写自定义设备的物理毫米尺寸'));
-  singleActual.setAttribute('aria-pressed', String(active === 'full'));
+  singleActual.setAttribute('aria-pressed', String(canvasZoom === 1 && active === 'full'));
   const global = element('global-modes');
   const multi = tiles.size > 1;
   const mobile = [...tiles.values()].filter(t => !t.metrics.device.desktop);
@@ -1187,16 +1197,16 @@ function renderFooter(tile, spec, density) {
   if (multi) {
     singleActual.textContent = mobile.length ? tr('全部实物尺寸') : tr('全部原始像素');
     singleActual.title = mobile.length ? tr('所有移动设备恢复实物尺寸，桌面保持原有视口') : tr('所有桌面恢复原始像素');
-    singleActual.setAttribute('aria-pressed', String(!workspace.fitAll &&
+    singleActual.setAttribute('aria-pressed', String(canvasZoom === 1 && !workspace.fitAll &&
       (mobile.length ? mobile : [...tiles.values()]).every(t => t.metrics.active === 'full')));
   }
   const hasHandheld = Boolean(state.handheld?.ratio);
   const handheldPercent = hasHandheld ? clampPercent(state.handheld.ratio * 100) : null;
   singleHandheld.textContent = tr('握持观感');
   singleHandheld.hidden = Boolean(device.desktop);
-  singleHandheld.setAttribute('aria-pressed', String(active === 'handheld'));
+  singleHandheld.setAttribute('aria-pressed', String(canvasZoom === 1 && active === 'handheld'));
   singleHandheld.title = tr('模拟平时手持设备时看到的大小，空间不足时自动缩小。');
-  singleFit.setAttribute('aria-pressed', String(multi ? workspace.fitAll : active === 'fit'));
+  singleFit.setAttribute('aria-pressed', String(canvasZoom === 1 && (multi ? workspace.fitAll : active === 'fit')));
   singleRange.min = String(zoom.min);
   singleRange.max = String(zoom.max);
   singleRange.value = String(percent);
@@ -1251,6 +1261,7 @@ function alignAllActions() {
 }
 function render() {
   const keys = workspace.devices;
+  if (!keys.length) canvasZoom = 1;
   for (const [key, tile] of tiles) {
     if (keys.includes(key)) continue;
     if (deviceProjectKey === key) closeDeviceProject();
@@ -1300,12 +1311,12 @@ function render() {
   }
   // clientWidth/Height round fractional CSS pixels. Writing them back as
   // minimums can toggle scrollbars and retrigger the stage ResizeObserver.
-  const extent = (needed, available) =>
-    workspace.fitAll || needed <= available + 1 ? '100%' : needed + 'px';
   const right = Math.max(0, ...placed.map(rect => rect.x + Math.max(rect.width, 212) + margin));
   const bottom = Math.max(0, ...placed.map(rect => rect.y + rect.height + margin));
-  board.style.width = extent(right, stageWidth);
-  board.style.height = extent(bottom, stageHeight);
+  const fillX = workspace.fitAll || right <= stageWidth + 1;
+  const fillY = workspace.fitAll || bottom <= stageHeight + 1;
+  canvasBounds = { width: fillX ? stageWidth : right, height: fillY ? stageHeight : bottom, fillX, fillY };
+  sizeCanvas();
   if (![...tiles.values()].some(tile => tile.drag?.moved)) alignAllActions();
   element('no-device').hidden = keys.length > 0;
   arrangeBoardButton.hidden = keys.length === 0;
@@ -1379,6 +1390,7 @@ handheldPanel.addEventListener('keydown', event => {
   }
 });
 singleFit.addEventListener('click', () => {
+  resetCanvas();
   const tile = selectedTile();
   if (!tile) return;
   if (tiles.size > 1) {
@@ -2026,6 +2038,10 @@ window.addEventListener('message', event => {
   if (!data || data.__dpSync !== 1 || typeof data.tileKey !== 'string') return;
   const source = tiles.get(data.tileKey);
   if (!source || event.source !== source.frame.contentWindow) return;
+  if (data.kind === 'canvas-wheel' && Number.isFinite(data.x) && Number.isFinite(data.y)) {
+    return canvasWheel(data, source.frame);
+  }
+  if (data.kind === 'canvas-reset') return resetCanvas();
   if (data.kind === 'ready') return sendModes(source);
 
   if (data.kind === 'statusHint') {
@@ -2080,12 +2096,75 @@ window.addEventListener('message', event => {
   }
 });
 
-// 画布空白处支持 Shift + 滚轮流畅横向平移
-stage.addEventListener('wheel', event => {
-  if (!event.shiftKey || event.altKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+// Canvas zoom changes the view, never the iframe's layout size or saved device scale.
+function sizeCanvas() {
+  const { width, height, fillX, fillY } = canvasBounds;
+  const normal = canvasZoom === 1;
+  const scaledWidth = width * canvasZoom;
+  const scaledHeight = height * canvasZoom;
+  const clientWidth = stage.clientWidth;
+  const clientHeight = stage.clientHeight;
+  canvasLeft = normal ? 0 : Math.max(0, (clientWidth - scaledWidth) / 2);
+  canvasTop = normal ? 0 : Math.max(0, (clientHeight - scaledHeight) / 2);
+  board.style.width = normal && fillX ? '100%' : width + 'px';
+  board.style.height = normal && fillY ? '100%' : height + 'px';
+  extentBox.style.width = (normal ? fillX : scaledWidth <= clientWidth) ? '100%' : scaledWidth + 'px';
+  extentBox.style.height = (normal ? fillY : scaledHeight <= clientHeight) ? '100%' : scaledHeight + 'px';
+  board.style.transform = normal ? '' :
+    'translate(' + canvasLeft + 'px,' + canvasTop + 'px) scale(' + canvasZoom + ')';
+  canvasReset.hidden = normal;
+  if (!normal) canvasReset.textContent = tr('画布') + ' ' + Math.round(canvasZoom * 100) + '% ↺';
+}
+
+function changeCanvasZoom(next, x, y) {
+  if (!canvasBounds || next === canvasZoom || [...tiles.values()].some(t => t.drag)) return;
+  const worldX = (stage.scrollLeft + x - canvasLeft) / canvasZoom;
+  const worldY = (stage.scrollTop + y - canvasTop) / canvasZoom;
+  const modeChanged = (canvasZoom === 1) !== (next === 1);
+  canvasZoom = next;
+  if (modeChanged) {
+    const spec = displaySpec();
+    renderFooter(selectedTile(), spec, pinchZoomed() ? null : pixelsPerMillimetre(spec, devicePixelRatio));
+  }
+  sizeCanvas();
+  stage.scrollTo(worldX * next + canvasLeft - x, worldY * next + canvasTop - y);
+  alignAllActions();
+  if (deviceProjectMenu.matches(':popover-open')) closeDeviceProject();
+}
+
+function resetCanvas() {
+  if (canvasZoom !== 1) changeCanvasZoom(1, stage.clientWidth / 2, stage.clientHeight / 2);
+}
+canvasReset.addEventListener('click', resetCanvas);
+document.addEventListener('keydown', event => {
+  if (canvasZoom === 1 || !(event.ctrlKey || event.metaKey) || event.key !== '0' ||
+      event.altKey || event.shiftKey || document.querySelector('dialog[open]')) return;
   event.preventDefault();
-  stage.scrollLeft += event.deltaY;
-}, { passive: false });
+  resetCanvas();
+});
+
+function canvasWheel(event, frame) {
+  if (event.altKey) return;
+  const zooming = event.ctrlKey || event.metaKey;
+  if (!zooming && !event.shiftKey) return; // Native vertical scrolling, including inside previews.
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+  if (!Number.isFinite(delta) || !delta) return;
+  if (!frame && event.cancelable) event.preventDefault();
+  const pixels = delta * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientWidth : 1);
+  if (!zooming) {
+    stage.scrollLeft += pixels;
+    return;
+  }
+  const bounds = stage.getBoundingClientRect();
+  const rect = frame?.getBoundingClientRect();
+  const x = (rect ? rect.left + rect.width * event.x : event.clientX) - bounds.left - stage.clientLeft;
+  const y = (rect ? rect.top + rect.height * event.y : event.clientY) - bounds.top - stage.clientTop;
+  const step = Math.max(-0.25, Math.min(0.25, pixels / 1000));
+  const next = Math.min(4, Math.max(.25, canvasZoom * Math.exp(-step)));
+  changeCanvasZoom(Math.abs(next - 1) < .005 ? 1 : next, x, y);
+}
+stage.addEventListener('wheel', event => canvasWheel(event), { passive: false });
+
 
 observeSize.observe(stage);
 addressInput.value = address ?? '';

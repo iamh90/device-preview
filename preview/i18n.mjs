@@ -1,4 +1,6 @@
 const english = {
+  "画布": "Canvas",
+  "还原画布缩放 (Ctrl+0)": "Reset canvas zoom (Ctrl+0)",
   "模拟平时手持设备时看到的大小，空间不足时自动缩小。": "Approximate how the device looks in your hand. Scales down to fit the available space.",
   "自动估算": "Automatic estimate",
   "按常用视距自动估算。需要微调时，拖动边框或滑杆，再保存喜欢的大小。": "Estimated from typical viewing distances. Adjust the frame or slider and save to personalize.",

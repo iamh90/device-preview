@@ -519,7 +519,10 @@ button.primary:hover:not(:disabled) {
   background: var(--stage-bg);
 }
 #stage:focus-visible { outline-offset: 2px; }
-#board { position: relative; }
+#board { position: relative; transform-origin: 0 0; }
+#canvas-extent { overflow: clip; }
+.canvas-tools { position: sticky; left: 0; top: 0; height: 0; z-index: 10; pointer-events: none; }
+#canvas-reset { position: absolute; right: 10px; top: 10px; pointer-events: auto; background: var(--surface); color: var(--accent); font-size: 12px; min-height: 28px; }
 #no-device {
   margin: 0;
   position: sticky;
