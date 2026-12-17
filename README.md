@@ -1,14 +1,29 @@
-[English](README.md) · [简体中文](README.zh-CN.md) · [한국어](README.ko.md) · [日本語](README.ja.md)
+<p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
+<h1 align="center">Device Preview</h1>
+<p align="center">Compare up to four layouts in one browser. Calibrate with a ruler to preview devices at physical size.</p>
+<p align="center">
+  <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
+  <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
+  <img alt="Node.js 18+" src="https://img.shields.io/badge/Node.js-18%2B-27834a">
+  <a href="https://github.com/iamh90/device-preview/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/iamh90/device-preview/total"></a>
+</p>
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a></p>
+<p align="center"><strong><a href="https://github.com/iamh90/device-preview/archive/refs/heads/main.zip">Download latest ZIP</a></strong>　·　<a href="#quick-start">Quick start</a>　·　<a href="https://github.com/iamh90/device-preview/issues">Report an issue</a></p>
 
-# Device Preview
+![Two previews sync a note and a click, then one moves before ruler calibration.](docs/demo.webp)
 
-Compare up to four devices on one canvas. Choose from 30 phone, foldable and tablet presets or test a desktop viewport. Calibrate once with a ruler to see screens and bodies at physical size.
+<p align="center"><a href="docs/preview.png">Static preview</a> · <a href="https://github.com/iamh90/device-preview/releases">Releases</a></p>
 
-![Device Preview](docs/preview.png)
+## What you can test
+
+- **Physical size** — Check screen and body dimensions across 30 phone, foldable and tablet presets.
+- **Synchronized actions** — Type, click or scroll once and compare matching local pages.
+- **Free placement** — Move devices independently and compare them with a desktop viewport up to 4K.
+- **Agent skill** — Open the current project from Codex or Antigravity, or run the tool on its own.
 
 ## Quick start
 
-[Download ZIP](https://github.com/iamh90/device-preview/releases/latest/download/device-preview.zip), extract it and open a terminal in the device-preview folder. Use Node.js 18+ and a modern browser with Popover support. No npm install required.
+Extract the main branch ZIP and open a terminal in `device-preview-main`. Use Node.js 18+ and a modern browser with Popover support. No npm install required.
 
 ```sh
 node preview/server.mjs
@@ -25,7 +40,7 @@ On the canvas, scroll vertically, hold Shift to scroll horizontally, or Ctrl (Cm
 - **Actual size** uses your display profile. In Display, enter the visible width and output resolution or check the line against a ruler. The measurement takes priority.
 - **In hand** matches how large the phone looks at your normal viewing distance. Adjust zoom and save.
 - Use the address or bookmark inside a device for that device alone. The top bar opens a page on all devices. Drag the four-way arrow above a device to move it and the sides or bottom to resize. Fit changes the zoom while preserving the CSS viewport.
-- To use as an agent skill, place the complete folder at .agents/skills/device-preview/ in a compatible project, reload skills and ask the agent to open your project with Device Preview.
+- To use as an agent skill, rename the extracted folder to device-preview and place it at .agents/skills/device-preview/ in a compatible project, reload skills and ask the agent to open your project with Device Preview.
 
 ## Sync and privacy
 
@@ -37,9 +52,18 @@ Matching local pages sync scrolling, navigation, clicks and ordinary input by de
 node preview/server.mjs --trust=https://test.example.com
 ```
 
-The proxy runs scripts on the preview origin, including third-party scripts. They may access local preview settings. Use test data only. Never use production credentials or payments. Recognized sensitive inputs and form submissions are excluded, but custom actions may repeat. Keep the port private. Restart without --trust and reload to remove extra trust. If a page is blank, open it in a new tab to check availability and embedding restrictions.
+The proxy runs scripts on the preview origin, including third-party scripts. They may access local preview settings. Use test data only. Never use production credentials or payments. Recognized sensitive inputs and form submissions are excluded, but custom actions may repeat. Keep the port private. Restart without --trust and reload to remove extra trust.
 
-Run `node --test geometry.test.mjs` to verify preset geometry.
+Run `node --test geometry.test.mjs display.test.mjs` to verify preset geometry and display detection.
+
+## Troubleshooting
+
+- Why is a preview blank? Open the page in a new tab. Check the development server and embedding permissions.
+- Why does the size look wrong? Reset canvas zoom, select Actual size and check the ruler again after changing displays or browser zoom.
+
+## Contributing
+
+Read the [contribution guide](CONTRIBUTING.md) before submitting changes. Include the browser, viewport and steps to reproduce. Remove private data from screenshots.
 
 ## License
 

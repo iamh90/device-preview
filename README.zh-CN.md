@@ -1,20 +1,31 @@
-[English](README.md) · [简体中文](README.zh-CN.md) · [한국어](README.ko.md) · [日本語](README.ja.md)
+<p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
+<h1 align="center">多端尺寸预览</h1>
+<p align="center">在一个浏览器里对比最多四台设备。用实体尺校准后，按实物尺寸查看屏幕和机身。</p>
+<p align="center">
+  <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
+  <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
+  <img alt="Node.js 18+" src="https://img.shields.io/badge/Node.js-18%2B-27834a">
+  <a href="https://github.com/iamh90/device-preview/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/iamh90/device-preview/total"></a>
+</p>
+<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a></p>
+<p align="center"><strong><a href="https://github.com/iamh90/device-preview/archive/refs/heads/main.zip">下载最新版 ZIP</a></strong>　·　<a href="#快速开始">快速开始</a>　·　<a href="https://github.com/iamh90/device-preview/issues">反馈问题</a></p>
 
-# 多端尺寸预览 · Device Preview
+![两台设备同步输入与点击，随后移动一台设备并演示用尺校准。](docs/demo.webp)
 
-在同一张画布对比手机、折叠屏、平板和桌面网页。用实体尺校准一次，即可按同一比例查看各设备的亮屏和机身。支持 30 个移动预设和最多 4 台设备。可独立运行，也可以作为智能助手技能使用。
+<p align="center"><a href="docs/preview.png">查看静态图</a> · <a href="https://github.com/iamh90/device-preview/releases">正式版本</a></p>
 
-![Device Preview](docs/preview.png)
+## 可以用它做什么
 
-[下载 ZIP](https://github.com/iamh90/device-preview/releases/latest/download/device-preview.zip) · 解压后进入 device-preview 文件夹。右上角 EN 可切换英语，选择保存在当前浏览器。
+- **实物尺寸** — 对照 30 个手机、折叠屏和平板预设，分别查看亮屏和机身大小。
+- **同步操作** — 在一台设备上输入、点击或滚动，对比其他设备上同一本机页面的响应。
+- **自由画布** — 独立摆放每台设备，也能并排检查最高 4K 的桌面视口。
+- **智能助手技能** — 在 Codex 或 Antigravity 中打开当前项目，也可以独立运行。
 
-## 先跑起来
+## 快速开始
 
-准备 Node.js 18 或更新版本（建议使用仍在维护的 LTS 版本）和支持 Popover API 的新版浏览器。无需 npm install。
+解压主分支 ZIP，在 `device-preview-main` 文件夹内打开终端。使用 Node.js 18 或更新版本，以及支持 Popover API 的新版浏览器。无需安装 npm 依赖。
 
 ```sh
-git clone https://github.com/iamh90/device-preview.git
-cd device-preview
 node preview/server.mjs
 ```
 
@@ -32,7 +43,7 @@ node -e "require('node:http').createServer((req,res)=>{res.setHeader('Content-Ty
 
 ## 作为技能使用
 
-将仓库完整放入客户端的技能根目录，目录名为 `device-preview`，保证入口是 `device-preview/SKILL.md`。用 GitHub 下载 ZIP 后请先解压，避免多嵌套一层。使用项目级目录时可放在 `.agents/skills/device-preview/`。重新加载技能后，向助手说「用多端尺寸预览打开当前项目」。只需一份工具，多个项目可共用同一服务。
+将解压后的文件夹改名为 `device-preview` ，放入客户端的技能根目录，确认入口是 `device-preview/SKILL.md` 。使用项目级目录时可放在 `.agents/skills/device-preview/`。重新加载技能后，向助手说「用多端尺寸预览打开当前项目」。只需一份工具，多个项目可共用同一服务。
 
 ## 看真实大小还是看完整布局
 
@@ -61,7 +72,9 @@ node preview/server.mjs --trust=https://test.example.com
 - 页面空白时先点「独立打开」，确认项目服务已运行。网页可能禁止嵌入，也可能依赖登录、跨域策略或特殊路由。代理模式不能完整复现 Cookie、WebSocket、热更新、浏览器内核或真机硬件。必要时关闭同步并用真实设备复核。
 - 端口 5360 被占用时先确认是否已有工具运行。换显示器或改变浏览器缩放后重新核对标尺。机身与亮屏按规格近似换算，圆角、边框与系统状态栏为模拟效果。
 
-## 开发与验证
+## 参与贡献与验证
+
+提交改动前请阅读 [贡献说明](CONTRIBUTING.md)。
 
 `preview/server.mjs` 提供本机 HTTP 服务，`preview/devices.mjs` 保存机型数据，`preview/scale.mjs` 处理尺寸换算。执行 `node --test geometry.test.mjs` 检查预设的横竖屏换算。反馈问题时请注明操作系统、浏览器、视口和复现步骤，截图时遮盖私人网址与数据。
 
@@ -73,6 +86,3 @@ Required Notice: Copyright 2026 iamh90
 项目按 [PolyForm Shield 1.0.0](LICENSE) 公开源码。欢迎个人和企业在许可范围内使用和修改，包括内部调试、开发与本工具不构成竞争的商业产品。请在分发时遵守许可和通知要求。
 
 基于本软件提供竞争产品或服务（含免费竞品）不在默认授权范围内。需要额外授权，可在 [GitHub Issues](https://github.com/iamh90/device-preview/issues) 发起商业合作咨询。费用、分成和具体权利以另行达成的书面协议为准。请勿在公开讨论中透露合同、客户或联系方式等私密信息。完整条款以 [官方许可原文](https://polyformproject.org/licenses/shield/1.0.0) 为准。
-
-欢迎提出反馈和改进建议。参与前请阅读 [贡献说明](CONTRIBUTING.md)。
-
