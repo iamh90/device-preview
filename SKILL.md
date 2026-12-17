@@ -1,6 +1,6 @@
 ---
 name: device-preview
-description: 打开多端尺寸预览，按手机、折叠屏和平板的真实尺寸预览网页，并排对比设备或桌面视口，设置显示器规格或用尺校准。
+description: 多端尺寸预览（Device Preview）。当用户想预览本机网页、测试响应式布局、同时对比多台设备、同步滚动与点击，或用实体尺校准显示器以按手机实际大小查看页面时使用。支持手机、折叠屏、平板和桌面视口。适用于 responsive web testing、multi-device preview 和 physical screen size calibration。
 ---
 
 # 多端尺寸预览（Multi-Device Size Preview）

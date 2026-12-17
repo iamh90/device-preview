@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">多端尺寸预览</h1>
-<p align="center">在一个浏览器里对比最多四台设备。用实体尺校准后，按实物尺寸查看屏幕和机身。</p>
+<p align="center">多端尺寸预览（Device Preview）是本地响应式网页测试工具，也可作为 Codex 和 Antigravity 技能使用。最多同时对比四台设备，用尺校准显示器后，可按手机实际大小预览网页。</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
@@ -45,7 +45,7 @@ node -e "require('node:http').createServer((req,res)=>{res.setHeader('Content-Ty
 
 将解压后的文件夹改名为 `device-preview` ，放入客户端的技能根目录，确认入口是 `device-preview/SKILL.md` 。使用项目级目录时可放在 `.agents/skills/device-preview/`。重新加载技能后，向助手说「用多端尺寸预览打开当前项目」。只需一份工具，多个项目可共用同一服务。
 
-## 看真实大小还是看完整布局
+## 怎么在电脑上按手机实际大小预览网页？
 
 - **画布快捷键**：画布空白处滚轮上下移动，Shift + 滚轮左右移动，Ctrl + 滚轮缩放整张画布（Mac 用 ⌘），Ctrl + 0 或点击画布右上角的倍率还原。可缩放至 25%–400%，不改变网页排版或单台设备的倍率。实物尺寸、握持观感和适应窗口会还原画布倍率。设备内的普通滚轮仍滚动网页，联动代理加载的页面也支持画布组合键。直连页面请在外框或空白处使用。
 
@@ -54,7 +54,11 @@ node -e "require('node:http').createServer((req,res)=>{res.setHeader('Content-Ty
 - **握持观感**：点击「握持观感」自动估算手持大小，空间不足时自动缩小，可手动微调并保存，和实体尺校准分开使用。
 - **单台调整**：按住设备上方的四向箭头移动，拖左右侧或底边等比缩放。鼠标移入设备后可换项目、刷新、旋转、恢复大小或移除。设备内的网址和收藏只控制这一台。顶部地址和收藏切换所有设备。更多操作见 [使用说明](USAGE.md)。
 
-## 联动自己的线上测试站
+## 如何让多台设备同步测试同一个网页？
+
+在顶部粘贴本机网页地址，点击「全部打开」，选择要对比的设备。保持同步开启，在其中一台滚动或输入，观察其他设备的布局变化。各设备共用当前浏览器内核，涉及 Safari 等特定浏览器的兼容性仍需实机验证。
+
+### 联动自己的线上测试站
 
 默认只代理本机的 localhost、127.0.0.1 和 [::1]。其他网址可在允许嵌入时直接预览，默认不联动。需要同步时，先关闭已启动的预览服务，再从技能目录运行下列命令，将示例地址换成你控制的测试站。
 

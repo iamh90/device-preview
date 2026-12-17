@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">Device Preview</h1>
-<p align="center">한 브라우저에서 최대 네 기기를 비교하세요. 자로 보정하면 화면과 본체를 실제 크기로 볼 수 있습니다.</p>
+<p align="center">Device Preview는 로컬에서 반응형 웹을 테스트하는 도구입니다. 최대 네 기기를 비교하고 모니터를 자로 보정해 휴대폰의 실제 크기로 웹페이지를 볼 수 있습니다. Codex와 Antigravity 스킬로도 사용할 수 있습니다.</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>

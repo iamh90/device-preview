@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">Device Preview</h1>
-<p align="center">1 つのブラウザーで最大 4 台を比較。定規で校正すると画面と本体を実寸で確認できます。</p>
+<p align="center">Device Preview はローカルでレスポンシブデザインをテストできるツールです。最大 4 台を比較でき、定規でモニターを校正するとスマホの実寸で表示できます。Codex や Antigravity のスキルとしても使えます。</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>

@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">Device Preview</h1>
-<p align="center">Compare up to four layouts in one browser. Calibrate with a ruler to preview devices at physical size.</p>
+<p align="center">Device Preview (多端尺寸预览) is a local responsive web testing tool and AI agent skill for Codex and Antigravity. Compare up to four devices and calibrate your monitor with a ruler to preview a phone at actual size.</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
@@ -55,6 +55,12 @@ node preview/server.mjs --trust=https://test.example.com
 The proxy runs scripts on the preview origin, including third-party scripts. They may access local preview settings. Use test data only. Never use production credentials or payments. Recognized sensitive inputs and form submissions are excluded, but custom actions may repeat. Keep the port private. Restart without --trust and reload to remove extra trust.
 
 Run `node --test geometry.test.mjs display.test.mjs` to verify preset geometry and display detection.
+
+## Common questions
+
+**How do I preview a website at actual phone size on a monitor?** Open Display, measure the reference line with a ruler and enter the measured length in millimeters. Select Actual size. Fit all scales the canvas to the window, so it may show a smaller device.
+
+**How do I test responsive layouts on multiple devices at once?** Start your local site, paste its URL into the top bar and choose Open all. Select a phone, foldable or tablet alongside a desktop viewport. Matching local pages sync by default. These previews share your browser engine, so check browser-specific behavior on real hardware.
 
 ## Troubleshooting
 
