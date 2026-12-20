@@ -1,6 +1,6 @@
 ---
 name: device-preview
-description: 多端尺寸预览（Device Preview）。当用户想预览本机网页、测试响应式布局、同时对比多台设备、同步滚动与点击，或用实体尺校准显示器以按手机实际大小查看页面时使用。支持手机、折叠屏、平板和桌面视口。适用于 responsive web testing、multi-device preview 和 physical screen size calibration。
+description: 多端尺寸预览（Device Preview）。当用户想预览本机网页、测试响应式布局、同时对比多台设备、同步滚动与点击，或用实体尺校准显示器以按手机实际大小查看页面时使用。支持本地安卓 APK 预览、手机、折叠屏、平板和桌面视口。适用于 responsive web testing、multi-device preview 和 physical screen size calibration。
 ---
 
 # 多端尺寸预览（Multi-Device Size Preview）
@@ -15,3 +15,7 @@ description: 多端尺寸预览（Device Preview）。当用户想预览本机�
 本机网页默认支持同步，外部网页默认直连。仅当用户指定可信测试站并明确授权联动时，才按 USAGE.md 使用 --trust 参数。不要将陌生来源加入信任范围。
 
 分享安装、设置字段和数据来源见 [使用说明](USAGE.md)。
+
+## 安卓 APK 预览
+
+用户明确要求运行可信 APK 时，按 [使用说明](USAGE.md) 检查专用 Google Android Emulator 配置。只使用本机专用虚拟设备，不连接实体手机，不上传应用。停止后本次会话数据会清除。网页模式无需安卓环境。

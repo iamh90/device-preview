@@ -18,16 +18,20 @@
       </svg>
       <h1>多端尺寸预览</h1>
     </div>
+    <div class="segmented" id="source-mode" role="group" aria-label="预览模式">
+      <button id="web-mode" type="button"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18Z"/></svg><span>网页预览</span></button>
+      <button id="app-mode" type="button"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="2.5" width="13" height="19" rx="3"/><path d="M10 18h4"/></svg><span>安卓预览</span></button>
+    </div>
     <div class="topbar-actions">
-      <button id="sync-toggle" type="button" class="toggle-chip" aria-pressed="true" title="同页同步滚动、跳转、点击和输入。仅使用测试数据，点击可能重复执行。">同步操作</button>
-      <button id="global-status-toggle" type="button" class="toggle-chip" aria-pressed="true" title="切换所有设备的系统状态栏/浏览器顶栏显示或收起">设备状态栏</button>
       <button id="monitor-open" type="button"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h20v13H2zM12 17v4m-5 0h10"/></svg><span>显示器设置</span></button><button id="top-more" type="button" title="更多显示选项" aria-label="更多显示选项"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h1m6 0h1m6 0h1"/></svg></button><div id="top-options" class="fly" popover></div>
-      <div class="segmented" role="group" aria-label="主题">
-        <button id="theme-light" type="button" aria-pressed="true" title="白色" aria-label="白色"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button><button id="theme-dark" type="button" aria-pressed="false" title="黑色" aria-label="黑色"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
-      </div>
+      <button id="theme-toggle" type="button" class="segmented" role="switch" aria-label="深色模式" aria-checked="false">
+        <span id="theme-light"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></span>
+        <span id="theme-dark"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></span>
+      </button>
       <div class="segmented" id="language" role="group" aria-label="语言">
         <button type="button" lang="zh-CN" data-lang="zh" aria-label="简体中文" title="简体中文">中</button>
         <button type="button" lang="en" data-lang="en" aria-label="English" title="English">EN</button>
+        <button type="button" lang="ko" data-lang="ko" aria-label="한국어" title="한국어">한</button>
       </div>
     </div>
   </div>
@@ -37,8 +41,19 @@
 <div class="actions"><button data-close="replace-dialog">取消</button><button class="primary" id="replace-yes">全部切换</button></div></dialog>
 
 <div class="workspace">
-  <section class="panel control-panel" aria-label="输入网址与模式切换">
+  <section class="panel control-panel" aria-label="预览设置">
     <div class="control-row">
+      <div id="apk-bar" hidden>
+        <span id="apk-status" role="status"></span>
+        <button id="apk-stop" hidden>停止</button>
+        <input type="file" hidden id="apk-file" accept=".apk">
+      </div>
+      <div id="android-settings" hidden>
+        <span id="android-dimensions"></span>
+        <select id="android-performance" aria-label="运行性能"></select>
+        <label><input type="checkbox" id="android-pause">切到后台暂停投屏</label>
+        <span id="android-locked" role="status" hidden>停止后可改规格和性能</span>
+      </div>
       <form id="project" novalidate><strong id="mixed" hidden>多项目</strong>
         <div class="url-field">
           <svg class="url-icon" viewBox="0 0 16 16" aria-hidden="true">
@@ -46,7 +61,7 @@
             <path d="M2.2 8h11.6M8 2a8.2 8.2 0 0 1 0 12M8 2a8.2 8.2 0 0 0 0 12"></path>
           </svg>
           <label class="sr" for="address">全部设备网址</label>
-          <input id="address" type="text" inputmode="url" placeholder="http://localhost:5173 或 example.com" autocomplete="off" required>
+          <input id="address" type="text" inputmode="url" placeholder="输入网址，例如 localhost:5173" autocomplete="off" required>
           <button id="clear-address" type="button" class="icon-btn" title="清除网址" aria-label="清除网址" hidden>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5"></path></svg>
           </button>
@@ -60,8 +75,12 @@
         <button type="submit" class="primary">打开</button>
       </form>
       <div class="control-right">
-        <button id="open-collections" type="button">项目收藏</button>
+        <button id="open-collections" type="button"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-4-7 4Z"/></svg><span>项目收藏</span></button>
         <a id="external" class="action-link" target="_blank" rel="noopener noreferrer" hidden>独立打开 ↗</a>
+      </div>
+      <div class="preview-options">
+        <button id="sync-toggle" type="button" class="toggle-chip" aria-pressed="true" title="同页同步滚动、跳转、点击和输入。仅使用测试数据，点击可能重复执行。">同步操作</button>
+        <button id="global-status-toggle" type="button" class="toggle-chip" aria-pressed="true" title="切换所有设备的系统状态栏/浏览器顶栏显示或收起">设备状态栏</button>
       </div>
     </div>
     <p id="address-error" class="error" hidden role="alert"></p>
@@ -74,21 +93,20 @@
   <section class="panel catalog-panel" aria-label="选择设备">
     <div class="catalog-head">
       <div id="groups" class="groups" role="group" aria-label="设备分类"></div>
+      <button id="toggle-catalog" type="button" class="meta-btn" aria-expanded="true" aria-controls="catalog-body">收起设备</button>
       <div class="catalog-meta">
         <label class="sr" for="device-search">筛选机型</label>
-        <input id="device-search" class="device-search" type="search" placeholder="筛机型，如 Mate / iPad" autocomplete="off">
+        <div class="search-field"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+          <input id="device-search" class="device-search" type="search" placeholder="搜索机型或尺寸" autocomplete="off">
+        </div>
         <span id="selection-status" class="subtle" role="status"></span>
-        <button id="toggle-catalog" type="button" class="meta-btn" aria-expanded="true" aria-controls="catalog-body">收起设备</button>
       </div>
     </div>
     <div id="catalog-body" class="catalog-body">
       <div id="device-cards" class="device-cards" role="group" aria-label="机型和视口"></div>
       <p id="search-empty" class="subtle search-empty" hidden>没有匹配的机型，换个关键词试试。</p>
-      <div class="catalog-actions">
-        <button id="more-devices" type="button" aria-controls="device-cards" aria-expanded="false" hidden>展开更多</button>
-        <button id="custom-device" type="button">＋ 自定义移动设备</button>
-      </div>
     </div>
+    <button id="more-devices" type="button" aria-controls="device-cards" aria-expanded="false" hidden>展开更多</button>
   </section>
 
   <main id="stage" aria-label="项目预览" tabindex="0"><div class="canvas-tools"><button type="button" id="canvas-reset" title="还原画布缩放 (Ctrl+0)" hidden></button></div><div id="canvas-extent"><div id="board"><p id="no-device">选择上方机型开始预览</p></div></div></main>

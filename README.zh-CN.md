@@ -14,6 +14,8 @@
 
 <p align="center"><a href="docs/preview.png">查看静态图</a> · <a href="https://github.com/iamh90/device-preview/releases">正式版本</a></p>
 
+安卓预览可选用专用的 Google 官方模拟器和 ADB。打开一次可信 APK，支持多任务的应用最多可在四块屏幕上对比。停止后清除会话数据。网页预览只需 Node.js。 [Android SDK / AVD](USAGE.md)
+
 ## 可以用它做什么
 
 - **实物尺寸** — 对照 30 个手机、折叠屏和平板预设，分别查看亮屏和机身大小。

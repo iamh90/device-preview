@@ -1,4 +1,4 @@
-import { tr, modelName } from './i18n.mjs';
+import { tr, modelName, lang } from './i18n.mjs';
 import { deviceHardware, presets, previewGeometry, rotateDevice } from './devices.mjs';
 import {
   calibrate,
@@ -95,6 +95,24 @@ const clampPercent = value => Number.isFinite(value) ? Math.max(1, Math.min(250,
 const state = stored('localStorage', settingsKey, {});
 state.profiles = Array.isArray(state.profiles) ? state.profiles : [];
 state.profile = state.profiles.some(profile => profile.id === state.profile) ? state.profile : 'auto';
+
+const localText=(zh,en,ko)=>lang==='en'?en:lang==='ko'?ko:zh;
+const customName=localText('自定义设备','Custom device','사용자 지정 기기');
+const customTypes=new Map([['custom','手机'],['custom-fold','折叠屏手机'],['custom-tablet','平板']]);
+const averages=new Map();
+function setCustomDevice(key,profile){
+  const type=customTypes.get(key);
+  const {layout,screenMm}=profile;
+  catalog.set(key,{id:key,type,label:customName+' · '+tr(type),layout,screenMm,
+    geometry:customGeometry(layout,screenMm),hardware:deviceHardware('custom',type)});
+}
+for(const [key,type] of customTypes){
+  const rows=[...catalog.values()].filter(d=>d.type===type);
+  const mean=(field,precision)=>[0,1].map(i=>Number((rows.reduce((sum,d)=>sum+d[field][i],0)/rows.length).toFixed(precision)));
+  const average={layout:mean('layout',0),screenMm:mean('screenMm',1)};
+  averages.set(key,average);
+  setCustomDevice(key,state[key]??average);
+}
 const legacyDevice = catalog.has(state.device) || (state.device === 'custom' && state.custom)
   ? state.device : 'galaxy-s25-ultra';
 state.theme = state.theme === 'dark' ? 'dark' : 'light';
@@ -113,7 +131,11 @@ state.handheld = (state.handheld?.version === 2 || state.handheld?.ratio !== 2.5
 
 const maximumTiles = 4;
 const visibleCards = 8;
-const groups = ['手机', '折叠屏手机', '平板', '桌面'];
+const androidMode = location.port === '5361';
+element('device-cards').setAttribute('aria-description', tr('最多同时预览 {max} 台', {max: maximumTiles}));
+const groups = androidMode ? ['手机', '折叠屏手机', '平板'] : ['手机', '折叠屏手机', '平板', '桌面'];
+let chooseAndroidScreen,registerScreen;
+let screenLocked = false;
 const desktopLabels = { fluid: tr('跟随窗口'), fhd: '1080p / FHD', qhd: '1440p / QHD', uhd: '4K / UHD', custom: tr('自定义桌面视口') };
 const desktopKey = id => 'desktop:' + id;
 const legacyDesktop = Object.hasOwn(desktopPresets, state.desktop) || (state.desktop === 'custom' && state.desktopCustom)
@@ -148,7 +170,7 @@ function deviceFor(key) {
   if (key.startsWith('desktop:')) {
     const id = key.slice('desktop:'.length);
     if (!Object.hasOwn(desktopLabels, id)) return null;
-    const layout = id === 'custom' ? state.desktopCustom : desktopPresets[id];
+    const layout = id === 'custom' ? (state.desktopCustom ?? desktopPresets.fhd) : desktopPresets[id];
     if (!layout && id !== 'fluid') return null;
     return {
       id,
@@ -158,16 +180,6 @@ function deviceFor(key) {
       desktop: true,
       geometry: layout ? desktopGeometry(layout) : null,
       hardware: deviceHardware(id, '桌面'),
-    };
-  }
-  if (key === 'custom' && state.custom) {
-    return {
-      ...state.custom,
-      id: 'custom',
-      label: tr('自定义移动设备'),
-      type: '手机',
-      geometry: customGeometry(state.custom.layout, state.custom.screenMm),
-      hardware: deviceHardware('custom', '手机'),
     };
   }
   return catalog.get(key) ?? null;
@@ -182,17 +194,33 @@ function cleanPosition(value) {
   return { x: Math.max(16, value.x), y: Math.max(56, value.y) };
 }
 
-const previousWorkspace = stored('sessionStorage', workspaceKey, null);
+document.body.classList.toggle('android-mode',androidMode);
+const webMode = element('web-mode'), appMode = element('app-mode');
+webMode.setAttribute('aria-pressed',String(!androidMode));
+appMode.setAttribute('aria-pressed',String(androidMode));
+if (!androidMode) appMode.onclick = async () => {
+  const ready = await fetch('/api/android-ready').catch(()=>null);
+  if(!ready?.ok) {
+    setError('address-error',tr('安卓预览端口 5361 不可用。'));
+    return;
+  }
+  const {profiles, profile, handheld, theme, confirmedDisplay} = state;
+  const data = {lang,settings:{profiles,profile,handheld,theme,confirmedDisplay}};
+  location.assign('http://127.0.0.1:5361/#settings='+encodeURIComponent(JSON.stringify(data)));
+};
+const previousWorkspace = androidMode ? null : stored('sessionStorage', workspaceKey, null);
 const legacyDevices = state.arrangement === 'grid' && Array.isArray(state.tiles) ? state.tiles : [legacyKey];
-const chosenDevices = Array.isArray(previousWorkspace?.devices) ? previousWorkspace.devices : legacyDevices;
+const androidSettings=androidMode ? stored('localStorage','device-preview.android.v1',null) : null;
+let rememberAndroidLayout=androidSettings?.rememberLayout!==false;
+const chosenDevices = androidMode ? [catalog.has(androidSettings?.screen)?androidSettings.screen:'galaxy-s25-ultra'] : Array.isArray(previousWorkspace?.devices) ? previousWorkspace.devices : legacyDevices;
 const workspace = {
   fitAll: Boolean(previousWorkspace?.fitAll),
   devices: [...new Set(chosenDevices.filter(key => typeof key === 'string' && deviceFor(key)))].slice(0, maximumTiles),
   frames: new Map(),
-  active: previousWorkspace?.active,
+  active: androidMode ? chosenDevices[0] : previousWorkspace?.active,
 };
 for (const key of workspace.devices) {
-  const frame = previousWorkspace?.frames?.[key];
+  const frame = androidMode ? rememberAndroidLayout && stored('localStorage','device-preview.android.layout',{})?.[key] : previousWorkspace?.frames?.[key];
   const legacyZoom = state.arrangement === 'grid' ? state.tileZoom?.[key]
     : state.mode === 'desktop' ? { mode: state.desktopZoom, percent: state.desktopPercent }
       : { mode: state.zoom, percent: state.manualPercent };
@@ -230,7 +258,7 @@ function scheduleRender() {
   });
 }
 const observeSize = new ResizeObserver(scheduleRender);
-let address = savedUrl(previousWorkspace?.address ?? stored('sessionStorage', pageKey, ''));
+let address = androidMode ? null : savedUrl(previousWorkspace?.address ?? stored('sessionStorage', pageKey, ''));
 let systemDisplay = null;
 let editing = null;
 let screenNeedsCheck = false;
@@ -270,8 +298,7 @@ function keysForGroup(type) {
   }
   return [...catalog]
     .filter(([, device]) => device.type === type)
-    .map(([key]) => key)
-    .concat(type === '手机' && state.custom ? ['custom'] : []);
+    .map(([key]) => key);
 }
 
 function makeDeviceIcon(type) {
@@ -304,12 +331,23 @@ function makeDeviceIcon(type) {
 
 function selectionMessage(message = '', warning = false) {
   const status = element('selection-status');
-  status.textContent = message || tr('已选 ') + workspace.devices.length + ' / ' + maximumTiles + tr(' 台');
+  if (androidMode) {
+    if(warning || document.body.classList.contains('android-compare')){
+      status.textContent=message||tr('已选 {n} / {max} 台',{n:workspace.devices.length,max:maximumTiles});
+      status.classList.toggle('is-warning',warning);
+      return;
+    }
+    status.classList.remove('is-warning');
+    const device = catalog.get(workspace.devices[0]);
+    status.textContent = device.label + ' · ' + sizeText(device.layout) + ' dp';
+    return;
+  }
+  status.textContent = message || tr('已选 {n} / {max} 台', {n: workspace.devices.length, max: maximumTiles});
   status.classList.toggle('is-warning', Boolean(warning && message));
 }
 
 function findCard(key) {
-  return [...element('device-cards').children].find(card => card.dataset.key === key);
+  return [...element('device-cards').querySelectorAll('.device-card')].find(card => card.dataset.key === key);
 }
 
 function renderCatalogCollapse() {
@@ -332,10 +370,10 @@ function allCatalogKeys() {
 
 function renderCatalog(restoreKey) {
   const selected = new Set(workspace.devices);
-  const query = searchQuery.trim().toLowerCase();
+  const query = searchQuery.trim().toLowerCase().replace(/(\d)\s*[x×*]\s*(?=\d)/g, '$1x');
   for (const type of groups) {
     groupButtons.get(type).setAttribute('aria-pressed', String(!query && type === group));
-    groupCounts.get(type).textContent = String(keysForGroup(type).length);
+    groupCounts.get(type).textContent = String(keysForGroup(type).length-1);
   }
   let keys;
   let shown;
@@ -352,9 +390,10 @@ function renderCatalog(restoreKey) {
     });
     shown = keys;
   } else {
-    keys = keysForGroup(group);
+    keys = keysForGroup(group).slice(0,-1);
     shown = expanded ? keys : keys.filter((key, index) => index < visibleCards || selected.has(key));
   }
+  if(!query)shown.push(keysForGroup(group).at(-1));
   const cards = shown.flatMap(key => {
     const device = deviceFor(key);
     if (!device) return [];
@@ -362,30 +401,50 @@ function renderCatalog(restoreKey) {
     card.type = 'button';
     card.className = 'device-card';
     card.dataset.key = key;
+    card.disabled = screenLocked;
     card.setAttribute('aria-pressed', String(selected.has(key)));
     const text = document.createElement('div');
     text.className = 'card-text';
     const name = document.createElement('strong');
-    name.textContent = key === 'custom' ? tr('自定义移动设备') : device.label;
+    const desktop=key==='desktop:custom';
+    const custom=customTypes.has(key)||desktop;
+    const saved=desktop?state.desktopCustom:state[key];
+    name.textContent=custom&&!query?customName:device.label;
     const dimensions = document.createElement('span');
-    dimensions.textContent = device.layout ? sizeText(device.layout) : tr('自适应画布');
+    dimensions.textContent = device.layout ? sizeText(device.layout) + (androidMode ? ' dp' : '') : tr('自适应画布');
+    card.title = name.textContent + ' · ' + dimensions.textContent;
     text.append(name, dimensions);
-    card.append(makeDeviceIcon(device.type), text);
-    card.addEventListener('click', () => selectDevice(key));
+    if (query) card.append(makeDeviceIcon(device.type));
+    card.append(text);
+    const edit=()=>desktop?openDesktop():openCustom(key);
+    if(custom&&!saved){
+      card.title=customName+' · '+tr(device.type)+' · '+dimensions.textContent;
+      name.textContent='＋ '+name.textContent;
+      card.classList.add('new-device');
+    }
+    card.addEventListener('click',custom&&!saved?edit:()=>selectDevice(key));
+    if(custom&&saved){
+      const cell=document.createElement('div');
+      cell.className='custom-cell';
+      const modify=document.createElement('button');
+      modify.type='button';
+      modify.disabled=screenLocked;
+      modify.textContent=localText('编辑','Edit','편집');
+      modify.setAttribute('aria-label',modify.textContent+' '+device.label);
+      modify.onclick=edit;
+      cell.append(card,modify);
+      return [cell];
+    }
     return [card];
   });
   element('device-cards').replaceChildren(...cards);
   searchEmpty.hidden = !query || cards.length > 0;
   const more = element('more-devices');
-  more.hidden = Boolean(query) || keys.length <= visibleCards;
-  more.textContent = expanded ? tr('收起') : tr('展开全部 ') + keys.length + tr(' 项');
+  more.hidden = Boolean(query) || !keys.some((key,i)=>i>=visibleCards && !selected.has(key));
+  more.textContent = '';
+  more.title = expanded ? tr('精简列表') : tr('展开全部 {n} 项', {n: keys.length});
+  more.setAttribute('aria-label', more.title);
   more.setAttribute('aria-expanded', String(expanded));
-  const custom = element('custom-device');
-  const desktop = group === '桌面';
-  custom.hidden = Boolean(query) || (group !== '手机' && !desktop);
-  custom.textContent = (desktop ? state.desktopCustom : state.custom)
-    ? (desktop ? tr('编辑自定义桌面视口') : tr('编辑自定义尺寸'))
-    : (desktop ? tr('＋ 自定义桌面视口') : tr('＋ 自定义移动设备'));
   arrangeBoardButton.hidden = workspace.devices.length === 0;
   selectionMessage();
   renderCatalogCollapse();
@@ -404,6 +463,14 @@ window.addEventListener('pagehide', flushWorkspace);
 singleRange.addEventListener('change', flushWorkspace);
 
 function rememberWorkspace() {
+  if (androidMode) {
+    clearTimeout(saveTimer);saveTimer=null;
+    if(!chooseAndroidScreen||!rememberAndroidLayout)return;
+    const layout=stored('localStorage','device-preview.android.layout',{})||{};
+    for(const [id,x] of workspace.frames)layout[id]={position:x.pinned?x.position:null,zoom:x.zoom};
+    save('localStorage','device-preview.android.layout',layout);
+    return;
+  }
   clearTimeout(saveTimer);
   saveTimer = null;
   save('sessionStorage', workspaceKey, { ...workspace, frames: Object.fromEntries(workspace.frames), address });
@@ -416,13 +483,19 @@ function changeSelection(restoreKey) {
 }
 
 function selectDevice(key, restoreKey = key) {
+  if (androidMode) {
+    if (screenLocked || !chooseAndroidScreen?.(key)) return;
+    group = catalog.get(key).type;
+    renderCatalog(restoreKey);
+    return;
+  }
   if (workspace.frames.has(key)) {
     workspace.devices = workspace.devices.filter(id => id !== key);
     workspace.frames.delete(key);
     if (workspace.active === key) workspace.active = workspace.devices.at(-1);
   } else {
     if (workspace.devices.length >= maximumTiles) {
-      selectionMessage(tr('最多同时预览 ') + maximumTiles + tr(' 台，请先移除一台。'), true);
+      selectionMessage(tr('最多同时预览 {max} 台，请先移除一台。', {max: maximumTiles}), true);
       return;
     }
     workspace.devices.push(key);
@@ -436,7 +509,7 @@ function selectDevice(key, restoreKey = key) {
 function useCustom(key) {
   remember();
   if (workspace.frames.has(key)) changeSelection(key);
-  else selectDevice(key);
+  else {renderCatalog();selectDevice(key)}
 }
 
 
@@ -451,6 +524,7 @@ for (const type of groups) {
   button.append(label, count);
   button.addEventListener('click', () => {
     group = type;
+    catalogBody.scrollTop=0;
     expanded = false;
     if (searchQuery) {
       searchQuery = '';
@@ -495,26 +569,26 @@ arrangeBoardButton.addEventListener('click', () => {
 });
 
 element('more-devices').addEventListener('click', () => {
+  const previous = new Set([...element('device-cards').querySelectorAll('.device-card')].map(card=>card.dataset.key));
   expanded = !expanded;
   renderCatalog();
-});
-element('custom-device').addEventListener('click', () => {
-  if (group === '桌面') openDesktop();
-  else openCustom();
-});
-
-for (const theme of ['light', 'dark']) {
-  element('theme-' + theme).addEventListener('click', () => {
-    state.theme = theme;
-    remember();
-    renderTheme();
-  });
-}
-function renderTheme() {
-  document.documentElement.dataset.theme = state.theme;
-  for (const theme of ['light', 'dark']) {
-    element('theme-' + theme).setAttribute('aria-pressed', String(state.theme === theme));
+  const added = expanded && [...element('device-cards').querySelectorAll('.device-card')].find(card=>!previous.has(card.dataset.key));
+  if (!added) catalogBody.scrollTop=0;
+  else if (added.getBoundingClientRect().bottom>catalogBody.getBoundingClientRect().bottom) {
+    catalogBody.scrollTop += added.getBoundingClientRect().top-catalogBody.getBoundingClientRect().top-4;
   }
+});
+const themeToggle = element('theme-toggle');
+themeToggle.addEventListener('click', () => {
+  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  remember();
+  renderTheme();
+});
+function renderTheme() {
+  const dark = state.theme === 'dark';
+  document.documentElement.dataset.theme = state.theme;
+  themeToggle.setAttribute('aria-checked', String(dark));
+  themeToggle.title = dark ? tr('切换到浅色模式') : tr('切换到深色模式');
 }
 renderTheme();
 
@@ -571,7 +645,7 @@ function mixedProjects() {
 function syncAddressActions() {
   element('mixed').hidden = !mixedProjects();
   element('direct-note').hidden = !state.syncEnabled || ![...tiles.values()].some(t => tileUrl(t) && !proxyPathFor(tileUrl(t)));
-  element('project').querySelector('[type=submit]').textContent = tr('全部打开');
+  element('project').querySelector('[type=submit]').textContent = tiles.size > 1 ? tr('在 {n} 台打开', {n: tiles.size}) : tr('打开');
   clearAddressButton.hidden = !address && !addressInput.value.trim();
   reloadPreviewButton.hidden = ![...tiles.values()].some(tileUrl);
   element('external').hidden = !address;
@@ -684,7 +758,7 @@ const trustedOrigins = new Set(await fetch('/api/sync-origins')
 function proxyPathFor(rawUrl) {
   try {
     const parsed = new URL(rawUrl);
-    if (!['http:', 'https:'].includes(parsed.protocol)) return null;
+    if (parsed.origin === 'http://127.0.0.1:5361' || !['http:', 'https:'].includes(parsed.protocol)) return null;
     if (!['127.0.0.1','localhost','[::1]'].includes(parsed.hostname) && !trustedOrigins.has(parsed.origin)) return null;
     return '/__p/' + encodeOriginBase64Url(parsed.origin) + parsed.pathname + parsed.search + parsed.hash;
   } catch { return null; }
@@ -728,17 +802,16 @@ function bindFly(button, panel, above = false) {
 bindFly(element('top-more'), element('top-options'));
 bindFly(element('zoom-more'), element('zoom-options'), true);
 const compact = matchMedia('(max-width: 720px)');
-const themeGroup = element('theme-dark').parentElement;
 const topOptions = element('top-options');
 const footOptions = element('zoom-options');
 element('monitor-open').title = tr('显示器设置');
 element('monitor-open').setAttribute('aria-label', tr('显示器设置'));
 function responsiveControls() {
   for (const panel of [topOptions, footOptions]) if (panel.matches(':popover-open')) panel.hidePopover();
-  if (compact.matches) topOptions.append(globalStatusToggleButton, themeGroup);
+  if (compact.matches) topOptions.append(globalStatusToggleButton, themeToggle);
   else {
     syncToggleButton.after(globalStatusToggleButton);
-    topOptions.after(themeGroup);
+    topOptions.after(themeToggle);
   }
   element('top-more').hidden = !compact.matches;
   footOptions.append(singleDimensions, saveHandheldQuick, handheldPanel, quickRuler);
@@ -750,9 +823,7 @@ function sendModes(tile) {
 }
 function renderTopToggles() {
   syncToggleButton.setAttribute('aria-pressed', String(state.syncEnabled));
-  syncToggleButton.textContent = state.syncEnabled ? tr('同步开') : tr('同步关');
   globalStatusToggleButton.setAttribute('aria-pressed', String(state.showStatusBar));
-  globalStatusToggleButton.textContent = state.showStatusBar ? tr('状态栏：显示') : tr('状态栏：收起');
 }
 renderTopToggles();
 
@@ -775,6 +846,7 @@ globalStatusToggleButton.addEventListener('click', () => {
 });
 
 function isStatusBarShown(tile, settings, device) {
+  if (androidMode) return false;
   if (settings.statusBar === 'hide') return false;
   if (settings.statusBar === 'show') return true;
   if (!state.showStatusBar) return false;
@@ -833,7 +905,7 @@ function resetTileSize(tile) {
     render();
     return;
   }
-  if (tile.key === 'custom' && !tile.metrics?.device.screenMm) openCustom();
+  if (customTypes.has(tile.key) && !tile.metrics?.device.screenMm) openCustom(tile.key);
   else element('monitor-open').click();
 }
 
@@ -970,7 +1042,7 @@ function makeTile(key) {
   });
 
   tile.frameSpace.addEventListener('wheel', event => {
-    if (!event.altKey || !tile.metrics) return;
+    if (!event.altKey || !tile.metrics || (androidMode && document.body.classList.contains('apk-fixed'))) return;
     event.preventDefault();
     activateTile(tile);
     stepZoom(tile, event.deltaY < 0 ? 5 : -5);
@@ -978,6 +1050,7 @@ function makeTile(key) {
 
   tile.frameSpace.addEventListener('pointerdown', event => {
     const axis = event.target.closest('[data-resize]')?.dataset.resize;
+    if (axis!=='move' && androidMode && document.body.classList.contains('apk-fixed')) return;
     if (!axis || tile.drag || event.button !== 0 || !tile.metrics) return;
     event.preventDefault();
     activateTile(tile);
@@ -1181,7 +1254,7 @@ function renderFooter(tile, spec, density) {
   }
   const { device, rotated, zoom, active, percent, canFull } = tile.metrics;
   const hasSize = Boolean(device.screenMm);
-  singleDevice.textContent = device.label + (rotated ? tr('（横屏）') : '');
+  singleDevice.textContent = (androidMode ? (tr('外框 · ')):'') + device.label + (rotated ? tr('（横屏）') : '');
   singleDimensions.textContent = device.desktop ? sizeText(device.layout) + tr(' 逻辑像素')
     : hasSize ? tr('亮屏 ') + mm(device.screenMm) + (device.bodyMm ? tr(' · 机身 ') + mm(device.bodyMm) : '')
       : tr('网页尺寸 ') + sizeText(device.layout) + ' px';
@@ -1239,10 +1312,10 @@ function renderFooter(tile, spec, density) {
   if (handheldPanel.hidden) handheldPanel.open = false;
   handheldStatus.textContent = hasHandheld
     ? tr('当前已保存：') + handheldPercent + '%' + (state.handheld.basis === 'physical' ? tr(' 实物尺寸') : tr(' 缩放基准')) +
-      (state.handheld.sampleLabel ? tr('（基于 ') + state.handheld.sampleLabel + '）' : '') +
+      (state.handheld.sampleLabel ? tr('（基于 ') + modelName(state.handheld.sampleLabel) + (lang === 'zh' ? '）' : ')') : '') +
       (state.handheld.basis !== 'physical' && density ? tr('。已配置显示器参数，可重新保存一次以跨机型精确同步。') : '')
     : tr('自动估算');
-  saveHandheldButton.textContent = hasHandheld ? tr('更新握持观感（当前 ') + percent + '%）' : tr('保存当前为握持观感（') + percent + '%）';
+  saveHandheldButton.textContent = hasHandheld ? tr('更新握持观感（当前 ') + percent + (lang === 'zh' ? '%）' : '%)') : tr('保存当前为握持观感（') + percent + (lang === 'zh' ? '%）' : '%)');
   clearHandheldButton.hidden = !hasHandheld;
   const showQuickRuler = !device.desktop && hasSize;
   quickRuler.hidden = !showQuickRuler;
@@ -1592,7 +1665,7 @@ function readCollections() {
 function openProject(url, reload = false, approved = false) {
   if (!approved && mixedProjects()) {
     const dialog = element('replace-dialog');
-    element('replace-title').textContent = (url ? tr('统一切换') : tr('清空')) + ' ' + tiles.size + tr(' 台设备的网址？');
+    element('replace-title').textContent = tr(url ? '统一切换 {n} 台设备的网址？' : '清空 {n} 台设备的网址？', {n: tiles.size});
     element('replace-yes').textContent = url ? tr('全部切换') : tr('全部清空');
     element('replace-yes').onclick = () => {
       dialog.close();
@@ -1910,11 +1983,28 @@ desktopForm.addEventListener('submit', event => {
   useCustom(desktopKey('custom'));
 });
 
-function openCustom() {
-  const fields = customForm.elements;
-  const previous = state.custom;
-  for (const [field, value] of [[fields.w, previous?.layout[0] ?? 390], [fields.h, previous?.layout[1] ?? 844],
-    [fields.wm, previous?.screenMm?.[0]], [fields.hm, previous?.screenMm?.[1]]]) field.value = value ?? '';
+let editingKey;
+const averageButton=document.createElement('button');
+averageButton.type='button';
+averageButton.textContent=localText('恢复平均尺寸','Reset to average','평균 크기로 복원');
+customForm.append(averageButton);
+function fillCustom(profile){
+  const {w,h,wm,hm}=customForm.elements;
+  [w.value,h.value]=profile.layout;
+  [wm.value,hm.value]=profile.screenMm??['',''];
+  setError('custom-error','');
+}
+averageButton.onclick=()=>fillCustom(averages.get(editingKey));
+function openCustom(key) {
+  editingKey=key;
+  element('custom-title').textContent=deviceFor(key).label;
+  if(androidMode){
+    const {w,h}=customForm.elements;
+    customForm.querySelector('.subtle').textContent=localText('布局使用 dp，毫米尺寸用于实物大小预览。','Layout uses dp. Dimensions in mm set the physical preview size.','레이아웃은 dp, 실제 크기는 mm를 사용합니다.');
+    w.previousSibling.textContent=localText('布局宽','Layout width','레이아웃 너비')+' (dp) ';
+    h.previousSibling.textContent=localText('布局高','Layout height','레이아웃 높이')+' (dp) ';
+  }
+  fillCustom(state[key]??averages.get(key));
   setError('custom-error', '');
   element('custom-dialog').showModal();
 }
@@ -1927,9 +2017,18 @@ customForm.addEventListener('submit', event => {
   if ((wm.value || hm.value) && (!widthMm || !heightMm)) {
     return setError('custom-error', tr('请同时填写有效的可视宽高（15–700 毫米），或将两项留空。'), widthMm ? hm : wm);
   }
-  state.custom = { label: tr('自定义移动设备'), type: '手机', layout: [width, height], screenMm: widthMm && heightMm ? [widthMm, heightMm] : null };
+  const key=editingKey;
+  const profile={layout:[width,height],screenMm:widthMm&&heightMm?[widthMm,heightMm]:null};
+  if(androidMode){
+    try{registerScreen(key,deviceFor(key).label,profile.layout)}
+    catch{return setError('custom-error',localText('安卓短边至少 240 dp，长宽比不超过 3.5，过大时请缩小尺寸。','Use at least 240 dp per side, up to 3.5:1. Reduce oversized dimensions.','최소 240dp, 비율은 3.5 이하입니다. 크기를 줄여 보세요.'),w)}
+  }
+  state[key]=profile;
+  setCustomDevice(key,profile);
   element('custom-dialog').close();
-  useCustom('custom');
+  if(androidMode&&workspace.frames.has(key)){
+    remember();chooseAndroidScreen(key,true);renderCatalog(key);
+  }else useCustom(key);
 });
 
 for (const button of document.querySelectorAll('[data-close]')) {
@@ -2249,3 +2348,44 @@ renderCatalog();
 render();
 rememberWorkspace();
 void refreshDisplay();
+
+if (androidMode) {
+  const {mountAndroid,registerCustomScreen} = await import('./android.mjs');
+  registerScreen=registerCustomScreen;
+  for(const key of customTypes.keys()){
+    const d=deviceFor(key);
+    registerScreen(key,d.label,d.layout);
+  }
+  chooseAndroidScreen = mountAndroid(selectedTile().viewportHost,stage,androidSettings,(keys,rotated=false,compare=false)=>{
+    const layout=rememberAndroidLayout&&stored('localStorage','device-preview.android.layout',{})||{};
+    const primary=keys[0];
+    const oldZoom=workspace.frames.get(workspace.devices[0]).zoom;
+    workspace.devices=keys;
+    if(!keys.includes(workspace.active))workspace.active=primary;
+    for(const id of workspace.frames.keys())if(!keys.includes(id))workspace.frames.delete(id);
+    for(const key of keys){
+      if(!workspace.frames.has(key)){
+        const position=cleanPosition(layout[key]?.position);
+        const zoom=layout[key]?.zoom;
+        workspace.frames.set(key,{url:null,position,pinned:!!position,rotated:false,statusBar:'hide',
+          zoom:['fit','full','handheld','manual'].includes(zoom?.mode)?{mode:zoom.mode,percent:clampPercent(zoom.percent)}:{...oldZoom}});
+      }
+    }
+    workspace.frames.get(primary).rotated=rotated;
+    document.body.classList.toggle('android-compare',compare);
+    renderCatalog();
+    render();
+    if(keys.length===1)scrollTileIntoView(selectedTile());
+    return keys.map(key=>tiles.get(key));
+  }, locked => {
+    screenLocked = locked;
+    for (const card of element('device-cards').querySelectorAll('button')) card.disabled = locked;
+  },()=>workspace.devices.indexOf(workspace.active),()=>selectionMessage(tr('最多同时预览 {max} 台，请先移除一台。',{max:maximumTiles}),true),
+  (key,turned)=>{
+    const f=workspace.frames.get(key);
+    if(f&&f.rotated!==turned){f.rotated=turned;render()}
+  },on=>{
+    rememberAndroidLayout=on;
+    if(on)rememberWorkspace();
+  });
+}

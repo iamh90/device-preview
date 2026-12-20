@@ -14,6 +14,8 @@
 
 <p align="center"><a href="docs/preview.png">Static preview</a> · <a href="https://github.com/iamh90/device-preview/releases">Releases</a></p>
 
+Optional Android preview uses a dedicated Google Android Emulator and ADB. Open a trusted APK once and compare up to four displays when the app supports multiple tasks. Stopping discards session data. Web preview only needs Node.js. [Android SDK / AVD](USAGE.md)
+
 ## What you can test
 
 - **Physical size** — Check screen and body dimensions across 30 phone, foldable and tablet presets.
@@ -31,7 +33,7 @@ node preview/server.mjs
 
 [http://127.0.0.1:5360/](http://127.0.0.1:5360/)
 
-Start your own development server separately. Paste its URL into Device Preview, choose Open all, expand the device list and select a second device. Choose Fit all to compare layouts. The top-right button switches between English and Chinese and remembers your choice.
+Start your own development server separately. Paste its URL into Device Preview, choose Open all, expand the device list and select a second device. Choose Fit all to compare layouts. The top-right button switches between English, Chinese and Korean and remembers your choice.
 
 ## Size and placement
 

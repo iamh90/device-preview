@@ -21,6 +21,10 @@ for (const arg of process.argv.slice(2)) {
   trusted.add(origin.origin);
 }
 const assets = new Map([
+  ['/changelog.md', ['../docs/CHANGELOG.md','text/plain']],
+  ['/android-profiles.mjs', ['android-profiles.mjs','text/javascript']],
+  ['/android-mic.js', ['android-mic.js','text/javascript']],
+  ['/android.mjs', ['android.mjs','text/javascript']],
   ['/', ['index.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
   ['/i18n.mjs', ['i18n.mjs', 'text/javascript']],
@@ -44,7 +48,7 @@ function decodeOriginToken(token) {
     const url = new URL(origin);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
     if (loopback.has(url.hostname)) {
-      if (url.port === String(port)) return null;
+      if (url.port === String(port) || url.port === '5361') return null;
     } else if (!trusted.has(url.origin)) return null;
     return url.origin;
   } catch { return null; }
@@ -185,14 +189,26 @@ async function handleProxy(req, res, resolved) {
   res.writeHead(upstream.status, outHeaders).end(raw);
 }
 
-const server = createServer(async (req, res) => {
-  if (req.headers.host !== selfHost) return res.writeHead(403).end();
+async function serve(req, res) {
+  const mobile = req.socket.localPort === 5361;
+  const expectedHost = mobile ? '127.0.0.1:5361' : selfHost;
+  if (req.headers.host !== expectedHost) return res.writeHead(403).end();
   const parsedUrl = new URL(req.url, 'http://' + selfHost);
   const pathname = parsedUrl.pathname;
+  let headers = security;
   try {
+    if(!mobile && pathname==='/api/android-ready') {
+      return res.writeHead(androidServer.listening?204:503,security).end();
+    }
+    if (mobile && pathname.startsWith('/android/')) {
+      if (req.method !== 'POST' || req.headers.origin !== 'http://' + expectedHost ||
+          req.headers['sec-fetch-site'] !== 'same-origin' || req.headers['x-preview'] !== 'apk') return res.writeHead(403).end();
+      const {handle} = await import('./android-server.mjs');
+      return await handle(req,res,pathname.slice(9));
+    }
     if (pathname === '/api/sync-origins') {
       if (req.headers['sec-fetch-site'] !== 'same-origin') return res.writeHead(403).end();
-      return res.writeHead(200, {...security,'Content-Type':'application/json'}).end(JSON.stringify([...trusted]));
+      return res.writeHead(200, {...security,'Content-Type':'application/json'}).end(JSON.stringify(mobile ? [] : [...trusted]));
     }
     if (pathname === '/api/display') {
       if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
@@ -210,9 +226,10 @@ const server = createServer(async (req, res) => {
     if (asset && (req.method === 'GET' || req.method === 'HEAD')) {
       const [file, type] = asset;
       const content = await readFile(new URL(file, import.meta.url));
-      return res.writeHead(200, { ...security, 'Content-Type': type + '; charset=utf-8' })
+      return res.writeHead(200, { ...headers, 'Content-Type': type + '; charset=utf-8' })
         .end(req.method === 'HEAD' ? undefined : content);
     }
+    if (mobile) return res.writeHead(404,security).end();
     const proxyTarget = resolveProxyTarget(req, parsedUrl);
     if (proxyTarget) {
       if (req.headers['sec-fetch-site'] !== 'same-origin' ||
@@ -223,11 +240,17 @@ const server = createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
     res.writeHead(404, security).end();
   } catch {
-    res.writeHead(500, security).end();
+    if(res.headersSent)res.destroy(); else res.writeHead(500, security).end();
   }
-});
+}
+const server=createServer(serve);
+// Keep Android controls off the origin serving user project scripts.
+const androidServer=createServer(serve);
+androidServer.on('error', () => console.error('Android preview port 5361 unavailable'));
+server.on('listening',()=>androidServer.listen(5361,'127.0.0.1'));
 server.on('error', error => {
   console.error(error.code === 'EADDRINUSE' ? '端口 5360 已占用。请检查是否已运行多端尺寸预览。' : error.message);
   process.exitCode = 1;
 });
 server.listen(port, '127.0.0.1', () => console.log('多端尺寸预览 · http://127.0.0.1:5360/'));
+

@@ -1,4 +1,9 @@
 const english = {
+  "未连接": "Disconnected",
+  "正在载入…": "Loading…",
+  "刷新全部": "Reload all",
+  "离线样例": "Offline sample",
+  "请先停止安卓预览。": "Stop Android preview first.",
   "画布": "Canvas",
   "还原画布缩放 (Ctrl+0)": "Reset canvas zoom (Ctrl+0)",
   "模拟平时手持设备时看到的大小，空间不足时自动缩小。": "Approximate how the device looks in your hand. Scales down to fit the available space.",
@@ -21,7 +26,7 @@ const english = {
   "目标网站可能限制嵌入，也可能尚未启动。请用「独立打开」检查。": "The site may block embedding or be offline. Try opening it in a new tab.",
   "筛选机型": "Filter devices",
   "整理排列": "Arrange",
-  "收起设备": "Collapse",
+  "收起设备": "Hide devices",
   "没有匹配的机型，换个关键词试试。": "No matching devices. Try another search.",
   "展开更多": "Show more",
   "＋ 自定义移动设备": "＋ Custom device",
@@ -101,17 +106,18 @@ const english = {
   "同一网页在多台设备间同步滚动、跳转与点击；不同页面自动分开处理": "Sync matching pages only",
   "切换所有设备的系统状态栏/浏览器顶栏显示或收起": "Toggle system bars on all devices",
   "更多显示选项": "More display options",
-  "主题": "Theme",
-  "白色": "Light",
-  "黑色": "Dark",
-  "输入网址与模式切换": "URL and controls",
-  "http://localhost:5173 或 example.com": "localhost:5173 or example.com",
+  "深色模式": "Dark mode",
+  "切换到浅色模式": "Switch to light mode",
+  "切换到深色模式": "Switch to dark mode",
+  "预览设置": "Preview settings",
+  "输入网址，例如 localhost:5173": "Enter URL, e.g. localhost:5173",
   "清除网址": "Clear URL",
   "刷新预览": "Reload previews",
   "收藏当前网址": "Bookmark URL",
   "选择设备": "Select devices",
   "设备分类": "Device groups",
-  "筛机型，如 Mate / iPad": "Search devices",
+  "搜索机型或尺寸": "Device or size",
+  "选择一种屏幕规格": "Choose one screen size",
   "机型和视口": "Devices and viewports",
   "项目预览": "Preview",
   "预览缩放": "Preview zoom",
@@ -136,7 +142,7 @@ const english = {
   "毫米": "mm",
   "已选": "Selected",
   "台": "devices",
-  "展开设备": "Expand",
+  "展开设备": "Show devices",
   "跟随窗口 自适应": "Fluid viewport",
   "自适应画布": "Fit canvas",
   "收起": "Less",
@@ -147,7 +153,8 @@ const english = {
   "＋ 自定义桌面视口": "＋ Custom desktop",
   "最多同时预览": "Preview up to",
   "台，请先移除一台。": "devices. Remove one first.",
-  "全部打开": "Open all",
+  "在 {n} 台打开": "Open on {n}",
+  "精简列表": "Show fewer",
   "已收藏：": "Saved:",
   "（点击管理）": " (manage)",
   "未同步": "Sync off",
@@ -171,7 +178,9 @@ const english = {
   "点击设置屏幕参数以启用 1:1 实物尺寸": "Set up your display for actual size",
   "点击填写设备实物毫米尺寸": "Enter physical dimensions in mm",
   "移除": "Remove",
-  "网页预览": "preview",
+  "网页预览": "Web preview",
+  "安卓预览": "Android preview",
+  "预览模式": "Preview mode",
   "逻辑像素": "CSS px",
   "亮屏": "Screen",
   "· 机身": "· Body",
@@ -254,15 +263,356 @@ const english = {
   "请恢复手势缩放后核对实物尺寸": "Reset pinch zoom to check size",
   "请输入有效的网址，例如 http://localhost:5173 或 example.com。": "Enter a valid URL, such as localhost:5173 or example.com."
 };
+Object.assign(english,{'屏幕规格':'Screen profile','运行性能':'Performance','切到后台暂停投屏':'Pause video in background','停止后可改规格和性能':'Stop to change screen or performance','网页':'Web','安卓 APP':'Android','停止':'Stop'});
+Object.assign(english, {
+  "语言": "Language",
+  "浏览器存储不可用。": "Browser storage is unavailable.",
+  "安卓预览端口 5361 不可用。": "Android port 5361 unavailable.",
+  "外框 ·": "Frame ·",
+  "切换语言会停止当前安卓预览，确定切换吗？": "Changing the language will stop the Android preview. Continue?",
+  "已选 {n} / {max} 台": "Selected {n} / {max} devices",
+  "最多同时预览 {max} 台": "Preview up to {max} devices",
+  "最多同时预览 {max} 台，请先移除一台。": "Preview up to {max} devices. Remove one first.",
+  "展开全部 {n} 项": "Show all {n} items",
+  "统一切换 {n} 台设备的网址？": "Switch all {n} device URLs?",
+  "清空 {n} 台设备的网址？": "Clear all {n} device URLs?"
+});
+const korean = {
+  "未连接": "연결 안 됨",
+  "正在载入…": "불러오는 중…",
+  "刷新全部": "모두 새로고침",
+  "离线样例": "오프라인 예시",
+  "请先停止安卓预览。": "먼저 안드로이드 미리보기를 중지하세요.",
+  "画布": "캔버스",
+  "还原画布缩放 (Ctrl+0)": "캔버스 배율 초기화 (Ctrl+0)",
+  "模拟平时手持设备时看到的大小，空间不足时自动缩小。": "기기를 손에 들고 볼 때의 크기로 표시합니다. 공간이 부족하면 자동으로 줄어듭니다.",
+  "自动估算": "자동 추정",
+  "按常用视距自动估算。需要微调时，拖动边框或滑杆，再保存喜欢的大小。": "평소 시청 거리를 기준으로 추정합니다. 테두리나 슬라이더를 드래그해 크기를 조절한 다음 저장하세요.",
+  "多端尺寸预览": "기기 미리보기",
+  "同步操作": "동작 동기화",
+  "设备状态栏": "기기 상태 표시줄",
+  "显示器设置": "디스플레이 설정",
+  "这会替换各设备单独设置的网址。": "기기별로 설정한 주소가 모두 바뀝니다.",
+  "取消": "취소",
+  "全部切换": "모두 변경",
+  "多项目": "여러 프로젝트",
+  "项目网页地址": "프로젝트 URL",
+  "打开": "열기",
+  "项目收藏": "즐겨찾기",
+  "独立打开 ↗": "새 탭에서 열기 ↗",
+  "未授权联动的站点仅直连预览。": "동기화를 허용하지 않은 사이트는 직접 연결로만 표시됩니다.",
+  "网页没有显示？": "웹페이지가 표시되지 않나요?",
+  "目标网站可能限制嵌入，也可能尚未启动。请用「独立打开」检查。": "사이트에서 삽입을 차단했거나 서버가 아직 실행되지 않았을 수 있습니다. ‘새 탭에서 열기’로 확인하세요.",
+  "筛选机型": "기기 검색",
+  "整理排列": "정렬",
+  "收起设备": "기기 접기",
+  "没有匹配的机型，换个关键词试试。": "일치하는 기기가 없습니다. 다른 검색어를 입력하세요.",
+  "展开更多": "더 보기",
+  "＋ 自定义移动设备": "＋ 모바일 기기 추가",
+  "选择上方机型开始预览": "위에서 기기를 선택해 미리보세요.",
+  "全部设备": "모든 기기",
+  "实物尺寸": "실제 크기",
+  "握持观感": "손에 든 크기",
+  "适应窗口": "창에 맞춤",
+  "缩放比例": "배율",
+  "存为握持观感": "손에 든 크기로 저장",
+  "握持设置": "손에 든 크기 설정",
+  "把真机拿在平时刷手机的距离，拖动滑杆或手机边框调到视觉上差不多大，再点击保存。保存后，所有手机、折叠屏和平板都会按同一视距同步缩放。": "휴대폰을 평소처럼 들고 슬라이더나 테두리를 드래그해 보이는 크기를 맞춘 다음 저장하세요. 같은 거리 비율이 모든 휴대폰과 태블릿에 적용됩니다.",
+  "保存当前为握持观感": "현재 크기 저장",
+  "清除握持观感": "저장한 크기 삭제",
+  "校准": "보정",
+  "用尺量线段宽度（毫米）": "자로 측정한 길이(mm)",
+  "应用校准": "보정 적용",
+  "清除实测": "보정 초기화",
+  "输入网址": "URL 입력",
+  "仅此设备": "이 기기만",
+  "仅此设备网址": "이 기기의 URL",
+  "全部设备网址": "모든 기기에 열 URL",
+  "位置复位": "위치 초기화",
+  "排列全部": "모두 정렬",
+  "更换项目": "프로젝트 변경",
+  "状态栏": "상태 표시줄",
+  "移除设备": "기기 제거",
+  "网页没有显示。": "웹페이지를 표시할 수 없습니다.",
+  "关闭": "닫기",
+  "还没有收藏。可以保存当前网址，或手动添加。": "즐겨찾기가 없습니다. 현재 주소를 저장하거나 직접 추가하세요.",
+  "项目名称": "프로젝트 이름",
+  "网址": "URL",
+  "保存收藏": "즐겨찾기에 저장",
+  "添加另一项": "다른 항목 추가",
+  "使用顶部网址": "상단 주소 사용",
+  "还没有收藏": "즐겨찾기 없음",
+  "刷新当前网页": "현재 페이지 새로고침",
+  "独立打开当前网页 ↗": "현재 페이지를 새 탭에서 열기 ↗",
+  "当前显示器": "현재 디스플레이",
+  "EDID（毫米级）": "EDID(mm 단위)",
+  "手动搜索 ↗": "직접 검색 ↗",
+  "正在核对规格…": "사양 확인 중…",
+  "仅匹配系列，沿用本机尺寸": "제품군만 일치해 현재 디스플레이 크기를 사용합니다.",
+  "未核实官网尺寸": "제조사에서 제공하는 크기를 확인하지 못했습니다.",
+  "使用这个尺寸": "이 크기 사용",
+  "查厂商规格 ↗": "제조사 사양 확인 ↗",
+  "切换后将按规格估算，原校准仍保存在当前配置中。": "전환하면 사양에 따라 크기를 추정합니다. 기존 보정값은 현재 프로필에 유지됩니다.",
+  "保留校准": "보정값 유지",
+  "使用规格估算": "사양으로 추정",
+  "添加显示器": "디스플레이 추가",
+  "编辑规格": "사양 편집",
+  "移除此配置": "프로필 삭제",
+  "常见显示器规格": "일반 디스플레이 사양",
+  "快速套用常见屏幕参数（填入后核对输出分辨率即可保存）：": "기본 사양을 선택하고 출력 해상도를 확인한 후 저장하세요.",
+  "显示器名称": "디스플레이 이름",
+  "尺寸依据": "측정 기준",
+  "可视宽度": "화면 너비",
+  "对角线": "대각선",
+  "可视宽度（毫米）": "화면 너비(mm)",
+  "对角线（英寸）": "대각선(인치)",
+  "输出宽（像素）": "출력 너비(px)",
+  "输出高（像素）": "출력 높이(px)",
+  "曲面屏优先填写厂商公布的可视宽度。只有像素间距时，用横向像素数乘以像素间距。": "곡면 화면은 제조사가 제공하는 표시 영역의 너비를 입력하세요. 픽셀 간격만 알 경우 가로 픽셀 수에 픽셀 간격을 곱하세요.",
+  "保存规格": "사양 저장",
+  "用尺核对": "자로 확인",
+  "线段实测长度（毫米）": "측정한 선의 길이(mm)",
+  "自定义移动设备": "사용자 지정 모바일 기기",
+  "网页宽（像素）": "페이지 너비(px)",
+  "网页高（像素）": "페이지 높이(px)",
+  "可视宽（毫米，可选）": "화면 너비(mm, 선택)",
+  "可视高（毫米，可选）": "화면 높이(mm, 선택)",
+  "要使用「实际大小」，请一起填写可视宽和高。": "‘실제 크기’를 사용하려면 화면 너비와 높이를 모두 입력하세요.",
+  "应用": "적용",
+  "自定义桌面视口": "사용자 지정 화면",
+  "桌面网页宽（像素）": "데스크톱 너비(px)",
+  "桌面网页高（像素）": "데스크톱 높이(px)",
+  "同一网页在多台设备间同步滚动、跳转与点击；不同页面自动分开处理": "같은 페이지에서만 스크롤, 이동 및 클릭 동기화",
+  "切换所有设备的系统状态栏/浏览器顶栏显示或收起": "모든 기기의 상태 표시줄 또는 브라우저 상단 바 표시 전환",
+  "更多显示选项": "표시 옵션 더 보기",
+  "深色模式": "다크 모드",
+  "切换到浅色模式": "라이트 모드로 전환",
+  "切换到深色模式": "다크 모드로 전환",
+  "预览设置": "미리보기 설정",
+  "输入网址，例如 localhost:5173": "URL 입력 (예: localhost:5173)",
+  "清除网址": "주소 지우기",
+  "刷新预览": "미리보기 새로고침",
+  "收藏当前网址": "현재 주소를 즐겨찾기에 추가",
+  "选择设备": "기기 선택",
+  "设备分类": "기기 유형",
+  "搜索机型或尺寸": "기기 또는 크기 검색",
+  "选择一种屏幕规格": "화면 크기 하나 선택",
+  "机型和视口": "기기 및 화면 크기",
+  "项目预览": "프로젝트 미리보기",
+  "预览缩放": "미리보기 배율",
+  "缩小 10%": "10% 축소",
+  "放大 10%": "10% 확대",
+  "点击恢复 100%": "클릭하여 100%로 복원",
+  "尺寸与校准": "크기 및 보정",
+  "拖动移动，双击居中": "드래그하여 이동, 두 번 클릭하여 가운데 정렬",
+  "设备操作": "기기 제어",
+  "刷新当前设备": "현재 기기 새로고침",
+  "更多设备操作": "기기 옵션 더 보기",
+  "设备项目": "기기별 프로젝트",
+  "自定义网址": "사용자 지정 URL",
+  "输入自定义网址": "URL 직접 입력",
+  "识别到的规格": "감지된 사양",
+  "常见屏幕参数预设": "디스플레이 사전 설정",
+  "平板": "태블릿",
+  "折叠屏手机": "폴더블",
+  "手机": "휴대폰",
+  "桌面": "데스크톱",
+  "跟随窗口": "창 크기에 맞춤",
+  "毫米": "mm",
+  "已选": "선택",
+  "台": "대",
+  "展开设备": "기기 펼치기",
+  "跟随窗口 自适应": "창 크기에 자동 맞춤",
+  "自适应画布": "캔버스에 맞춤",
+  "收起": "접기",
+  "展开全部": "전체 보기",
+  "项": "개",
+  "编辑自定义桌面视口": "사용자 지정 크기 편집",
+  "编辑自定义尺寸": "크기 편집",
+  "＋ 自定义桌面视口": "＋ 데스크톱 크기 추가",
+  "最多同时预览": "최대",
+  "台，请先移除一台。": "대까지 볼 수 있습니다. 기기를 하나 제거하세요.",
+  "在 {n} 台打开": "{n}대에서 열기",
+  "精简列表": "간략히 보기",
+  "已收藏：": "저장됨: ",
+  "（点击管理）": " (클릭하여 관리)",
+  "未同步": "동기화 꺼짐",
+  "同步": "동기화",
+  "状态栏：显示": "상태 표시줄 표시",
+  "状态栏：收起": "상태 표시줄 숨김",
+  "（横屏）": " (가로)",
+  "11月24日": "11월 24일",
+  "，拖动移动，双击居中，方向键移动，Home 居中": ", 드래그 또는 방향키로 이동, 두 번 클릭하거나 Home 키로 가운데 정렬",
+  "收起顶栏": "상단 바 숨기기",
+  "显示顶栏": "상단 바 표시",
+  "收起状态栏": "상태 표시줄 숨기기",
+  "显示状态栏": "상태 표시줄 표시",
+  "检测到当前页面已自带状态栏或全屏，已自动收起": "페이지에 상태 표시줄이 있거나 전체 화면이라 자동으로 숨겼습니다.",
+  "切换当前设备的状态栏显示或收起": "현재 기기의 상태 표시줄 표시 전환",
+  "切回竖屏": "세로로 전환",
+  "旋转为横屏": "가로로 전환",
+  "原始像素": "원본 픽셀",
+  "恢复原始像素": "원본 픽셀로 복원",
+  "按 1:1 真实物理尺寸显示": "실제 크기와 1:1로 표시",
+  "点击设置屏幕参数以启用 1:1 实物尺寸": "실제 크기로 보려면 디스플레이를 설정하세요.",
+  "点击填写设备实物毫米尺寸": "기기의 실제 크기(mm) 입력",
+  "移除": "제거",
+  "网页预览": "웹 미리보기",
+  "安卓预览": "안드로이드 미리보기",
+  "预览模式": "미리보기 모드",
+  "逻辑像素": "CSS 픽셀",
+  "亮屏": "화면",
+  "· 机身": "· 본체",
+  "网页尺寸": "페이지 크기",
+  "显示器已变化，请重新选择或核对": "디스플레이가 변경되었습니다. 다시 선택하거나 확인하세요.",
+  "填写实物宽高后可使用实物尺寸": "실제 너비와 높이를 입력하면 실제 크기로 볼 수 있습니다.",
+  "已校准": "보정됨",
+  "规格估算": "사양 기준",
+  "点击「实物尺寸」设置屏幕参数": "‘실제 크기’를 눌러 디스플레이를 설정하세요.",
+  "待设置显示器": "디스플레이 설정 필요",
+  "按 100% 原始 CSS 像素显示": "원래 CSS 픽셀 크기로 표시(100%)",
+  "按当前显示器参数 1:1 还原真机物理尺寸": "현재 디스플레이 설정으로 실제 크기와 1:1로 표시",
+  "尚未确认显示器参数，点击立即设置": "디스플레이 설정 확인",
+  "点击填写自定义设备的物理毫米尺寸": "사용자 지정 기기의 실제 크기(mm) 입력",
+  "全部适应": "모두 맞춤",
+  "全部实物尺寸": "모두 실제 크기",
+  "全部原始像素": "모두 원본 크기",
+  "所有移动设备恢复实物尺寸，桌面保持原有视口": "모바일 기기만 실제 크기로 복원하고 데스크톱은 그대로 유지",
+  "所有桌面恢复原始像素": "모든 데스크톱 화면을 원본 픽셀로 복원",
+  "已保存握持观感（": "손에 든 크기 저장됨 (",
+  "实物": "실제 크기",
+  "基准": "기준",
+  "· 基于": "· 기준",
+  "还没有保存握持观感，点击了解并手动调准保存": "손에 든 휴대폰과 같은 크기로 조절한 다음 저장하세요.",
+  "当前已保存：": "저장된 값: ",
+  "缩放基准": "기본 배율",
+  "（基于": " (기준:",
+  "。已配置显示器参数，可重新保存一次以跨机型精确同步。": ". 디스플레이 설정을 반영하려면 다시 저장하세요.",
+  "尚未保存。当前画布为": "현재 배율:",
+  "%，调到眼看与握持真机相近后点击保存即可。": "%. 평소 휴대폰을 들고 볼 때의 크기로 조절한 후 저장하세요.",
+  "更新握持观感（当前": "크기 업데이트 (현재",
+  "保存当前为握持观感（": "현재 크기 저장 (",
+  "请先恢复浏览器手势缩放。": "먼저 브라우저의 핀치 줌을 초기화하세요.",
+  "目标 50 毫米。": "목표 길이는 50mm입니다. ",
+  "把尺贴近屏面。": "화면에 자를 대세요. ",
+  "量线段两端，填写实测毫米数。": "선의 양 끝 사이를 측정하고 길이를 mm 단위로 입력하세요.",
+  "系统自动识别": "자동 감지",
+  "显示器已变化，请选择对应配置或用尺核对。": "디스플레이가 변경되었습니다. 해당 프로필을 선택하거나 자로 확인하세요.",
+  "请添加显示器规格或用尺核对。": "디스플레이 사양을 추가하거나 자로 보정하세요.",
+  "当前依据": "현재 기준",
+  "已校准 · 实体尺": "자로 보정함",
+  "生效比例": "적용 배율",
+  "CSS 像素 / 毫米": "CSS 픽셀/mm",
+  "规格可视区域": "표시 영역",
+  "输出分辨率": "출력 해상도",
+  "量线段两端，填写实测毫米数。线段较长时可以横向滚动。": "선의 양 끝 사이를 측정해 mm 단위로 입력하세요. 선이 길면 가로로 스크롤할 수 있습니다.",
+  "统一切换": "모두 변경",
+  "清空": "지우기",
+  "台设备的网址？": "대의 URL을 변경할까요?",
+  "全部清空": "모두 지우기",
+  "保存修改": "변경사항 저장",
+  "编辑": "편집",
+  "删除": "삭제",
+  "请输入有效的网址。": "올바른 URL을 입력하세요.",
+  "请输入项目名称。": "프로젝트 이름을 입력하세요.",
+  "· 仅此设备": "· 이 기기만",
+  "请选择收藏或输入有效的网址。": "즐겨찾기를 선택하거나 올바른 URL을 입력하세요.",
+  "可视宽": "화면 너비",
+  "未读到可用的实物尺寸": "실제 크기를 확인할 수 없습니다.",
+  "像素": "px",
+  "厂商规格": "제조사 사양",
+  "Windows 上报（厘米级）": "Windows 보고값(cm 단위)",
+  "已采用此尺寸": "이 크기 사용 중",
+  "请输入 200–7680 像素的整数宽高。": "너비와 높이는 200~7680 사이의 정수(px)로 입력하세요.",
+  "请输入 200–2400 像素的整数宽高。": "너비와 높이는 200~2400 사이의 정수(px)로 입력하세요.",
+  "请同时填写有效的可视宽高（15–700 毫米），或将两项留空。": "화면 너비와 높이를 모두 15~700mm로 입력하거나 두 칸 모두 비워 두세요.",
+  "14\" 笔记本": "14인치 노트북",
+  "15.6\" 笔记本": "15.6인치 노트북",
+  "16\" 笔记本": "16인치 노트북",
+  "34\" 带鱼屏": "34인치 울트라와이드",
+  "请补全显示器名称、实物尺寸和输出分辨率。": "디스플레이 이름, 실제 크기 및 출력 해상도를 입력하세요.",
+  "请输入线段实际量到的毫米数。": "자로 측정한 선의 길이(mm)를 입력하세요.",
+  "本机显示器": "이 컴퓨터의 디스플레이",
+  "同步开": "동기화 켜짐",
+  "同步关": "동기화 꺼짐",
+  "设置握持观感": "손에 든 크기 설정",
+  "保存": "저장",
+  "像平时一样拿起真机，调节下方缩放，让两者看起来一样大。": "휴대폰을 평소처럼 들고 아래에서 배율을 조절해 두 화면의 크기를 맞추세요.",
+  "同页同步滚动、跳转、点击和输入。仅使用测试数据，点击可能重复执行。": "같은 페이지의 스크롤, 이동, 클릭 및 입력을 동기화합니다. 클릭이 반복 실행될 수 있으므로 테스트 데이터만 사용하세요.",
+  "请恢复手势缩放后核对实物尺寸": "실제 크기를 확인하려면 핀치 줌을 초기화하세요.",
+  "请输入有效的网址，例如 http://localhost:5173 或 example.com。": "올바른 URL을 입력하세요. 예: http://localhost:5173 또는 example.com",
+  "屏幕规格": "화면 사양",
+  "运行性能": "성능",
+  "切到后台暂停投屏": "백그라운드에서 화면 전송 일시정지",
+  "停止后可改规格和性能": "중지 후 화면 및 성능 설정 변경 가능",
+  "网页": "웹",
+  "安卓 APP": "안드로이드 앱",
+  "停止": "중지",
+  "语言": "언어",
+  "浏览器存储不可用。": "브라우저 저장소를 사용할 수 없습니다.",
+  "安卓预览端口 5361 不可用。": "안드로이드 미리보기 포트 5361을 사용할 수 없습니다.",
+  "外框 ·": "기기 프레임 ·",
+  "切换语言会停止当前安卓预览，确定切换吗？": "언어를 변경하면 안드로이드 미리보기가 중지됩니다. 변경할까요?",
+  "已选 {n} / {max} 台": "{n} / {max}대 선택",
+  "最多同时预览 {max} 台": "최대 {max}대까지 미리보기",
+  "最多同时预览 {max} 台，请先移除一台。": "최대 {max}대까지 볼 수 있습니다. 기기를 하나 제거하세요.",
+  "展开全部 {n} 项": "{n}개 모두 보기",
+  "统一切换 {n} 台设备的网址？": "기기 {n}대의 URL을 모두 변경할까요?",
+  "清空 {n} 台设备的网址？": "기기 {n}대의 URL을 모두 지울까요?"
+};
+const supported = ['zh','en','ko'];
 const key = 'device-preview.language';
-let lang = navigator.language.startsWith('zh') ? 'zh' : 'en';
-try { lang = localStorage.getItem(key) || lang; } catch { /* Storage unavailable */ }
-export function tr(text) {
-  if (lang !== 'en') return text;
+const preferred = navigator.language.split('-')[0];
+let lang = supported.includes(preferred) ? preferred : 'en';
+function chooseLanguage(value) {
+  if (!supported.includes(value)) return;
+  lang = value;
+  try { localStorage.setItem(key, value); } catch { /* Current page only. */ }
+}
+try {
+  const saved = localStorage.getItem(key);
+  if (supported.includes(saved)) lang = saved;
+} catch { /* Use browser language. */ }
+// Android and the main preview run on separate loopback origins.
+if (location.port === '5360' && location.hash.startsWith('#language=')) {
+  chooseLanguage(location.hash.slice(10));
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
+if(location.port==='5361' && location.hash.startsWith('#settings=')) {
+  try {
+    const {lang,settings}=JSON.parse(decodeURIComponent(location.hash.slice(10)));
+    chooseLanguage(lang);
+    if(settings?.profiles instanceof Array) {
+      const key='device-preview.settings.v1';
+      const previous=JSON.parse(localStorage.getItem(key)||'{}');
+      if(!settings.profile || settings.profile==='auto'){
+        if(previous.profile && previous.profile!=='auto'){
+          settings.profile=previous.profile;
+          settings.profiles=previous.profiles;
+        }
+      }
+      settings.handheld??=previous.handheld;
+      settings.confirmedDisplay??=previous.confirmedDisplay;
+      localStorage.setItem(key,JSON.stringify(settings));
+    }
+  } catch {}
+  history.replaceState(null,'','/');
+}
+export {lang};
+export function mainPreviewUrl() {
+  const url = new URL('http://127.0.0.1:5360/');
+  if (location.port === '5361') url.hash = 'language=' + lang;
+  return url.href;
+}
+const dictionary = lang === 'ko' ? korean : lang === 'en' ? english : null;
+export function tr(text, params) {
   const word = text.trim();
-  return Object.hasOwn(english, word) ? text.replace(word, english[word]) : text;
+  const message = dictionary && Object.hasOwn(dictionary, word) ? text.replace(word, dictionary[word]) : text;
+  return params ? message.replace(/\{(\w+)\}/g, (match, key) => params[key] ?? match) : message;
 }
 export function modelName(name) {
+  if (lang === 'ko') return name.replace('第 10 代', '10세대').replace(/ 内$/, ' 내부 화면').replace(/ 外$/, ' 외부 화면');
   return lang === 'en' ? name.replace('第 10 代','10th gen').replace(/ 内$/, ' Inner').replace(/ 外$/, ' Cover') : name;
 }
 // Translate only the tool's static nodes, before project data is rendered.
@@ -276,17 +626,18 @@ function translate(root) {
     if (node instanceof HTMLTemplateElement) translate(node.content);
   }
 }
-document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
-if (lang === 'en') translate(document);
+document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+if (dictionary) translate(document);
 const languages = document.getElementById('language');
-languages.setAttribute('aria-label', lang === 'en' ? 'Language' : '语言');
 for (const button of languages.querySelectorAll('[data-lang]')) {
   const target = button.dataset.lang;
   button.setAttribute('aria-pressed', String(target === lang));
   button.onclick = () => {
-    if (target === lang) return;
+    if (target === lang || !supported.includes(target)) return;
+    if (location.port === '5361' && !document.getElementById('apk-stop').hidden &&
+        !confirm(tr('切换语言会停止当前安卓预览，确定切换吗？'))) return;
     try { localStorage.setItem(key, target); }
-    catch { alert(lang === 'en' ? 'Browser storage is unavailable.' : '浏览器存储不可用。'); return; }
+    catch { alert(tr('浏览器存储不可用。')); return; }
     location.reload();
   };
 }

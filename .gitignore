@@ -1,0 +1,8 @@
+android.local.json
+node_modules/
+*.apk
+*.aab
+*.jks
+*.keystore
+.env*
+*.log
