@@ -34,7 +34,9 @@ const catalogBody = element('catalog-body');
 const deviceSearch = element('device-search');
 const searchEmpty = element('search-empty');
 const arrangeBoardButton = element('arrange-board');
-const toggleCatalogButton = element('toggle-catalog');
+const toggleCatalogButton = element('more-devices');
+const catalogList = catalogBody.querySelector('.catalog-body');
+const brandOptions = element('brand-options');
 const desktopForm = element('desktop-form');
 const desktopPresets = { fhd: [1920, 1080], qhd: [2560, 1440], uhd: [3840, 2160] };
 const profilePicker = element('profiles');
@@ -130,11 +132,10 @@ state.handheld = (state.handheld?.version === 2 || state.handheld?.ratio !== 2.5
   : null;
 
 const maximumTiles = 4;
-const visibleCards = 8;
 const androidMode = location.port === '5361';
 element('device-cards').setAttribute('aria-description', tr('最多同时预览 {max} 台', {max: maximumTiles}));
 const groups = androidMode ? ['手机', '折叠屏手机', '平板'] : ['手机', '折叠屏手机', '平板', '桌面'];
-let chooseAndroidScreen,registerScreen;
+let chooseAndroidScreen,rotateAndroidScreen,registerScreen;
 let screenLocked = false;
 const desktopLabels = { fluid: tr('跟随窗口'), fhd: '1080p / FHD', qhd: '1440p / QHD', uhd: '4K / UHD', custom: tr('自定义桌面视口') };
 const desktopKey = id => 'desktop:' + id;
@@ -241,7 +242,15 @@ for (const field of ['device', 'desktop', 'mode', 'arrangement', 'tiles', 'zoom'
 }
 
 let group = deviceFor(workspace.devices[0] ?? legacyKey)?.type ?? '手机';
-let expanded = false;
+const brands = [
+  ['Apple', localText('苹果', 'Apple', '애플'), /^(iphone-|ipad-|pro-max$)/],
+  ['Samsung', localText('三星', 'Samsung', '삼성'), /^galaxy-/],
+  ['Huawei', localText('华为', 'Huawei', '화웨이'), /^(mate-|nova-|pura-|pocket-)/],
+  ['Google', localText('谷歌', 'Google', '구글'), /^pixel-/],
+];
+const brandOf = key => brands.find(([, , pattern]) => pattern.test(key));
+let brand = '';
+brandOptions.setAttribute('aria-label', localText('品牌', 'Brand', '브랜드'));
 let searchQuery = '';
 let pendingFocusKey = null;
 
@@ -331,17 +340,6 @@ function makeDeviceIcon(type) {
 
 function selectionMessage(message = '', warning = false) {
   const status = element('selection-status');
-  if (androidMode) {
-    if(warning || document.body.classList.contains('android-compare')){
-      status.textContent=message||tr('已选 {n} / {max} 台',{n:workspace.devices.length,max:maximumTiles});
-      status.classList.toggle('is-warning',warning);
-      return;
-    }
-    status.classList.remove('is-warning');
-    const device = catalog.get(workspace.devices[0]);
-    status.textContent = device.label + ' · ' + sizeText(device.layout) + ' dp';
-    return;
-  }
   status.textContent = message || tr('已选 {n} / {max} 台', {n: workspace.devices.length, max: maximumTiles});
   status.classList.toggle('is-warning', Boolean(warning && message));
 }
@@ -354,7 +352,8 @@ function renderCatalogCollapse() {
   const collapsed = state.catalogCollapsed;
   catalogPanel.classList.toggle('is-collapsed', collapsed);
   catalogBody.hidden = collapsed;
-  toggleCatalogButton.textContent = collapsed ? tr('展开设备') : tr('收起设备');
+  toggleCatalogButton.title = collapsed ? tr('展开设备') : tr('收起设备');
+  toggleCatalogButton.setAttribute('aria-label', toggleCatalogButton.title);
   toggleCatalogButton.setAttribute('aria-expanded', String(!collapsed));
 }
 
@@ -368,6 +367,29 @@ function allCatalogKeys() {
   return groups.flatMap(keysForGroup);
 }
 
+function filterBrands(keys, searching) {
+  const available = brands.filter(([, , pattern]) => keys.some(key => pattern.test(key)));
+  brandOptions.hidden = searching || available.length < 2;
+  if (searching) return;
+  if (!available.some(([id]) => id === brand)) brand = '';
+  if (brandOptions.hidden) return;
+  const choices = [['', localText('全部', 'All', '전체')], ...available];
+  brandOptions.replaceChildren(...choices.map(([id, label]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.setAttribute('aria-pressed', String(brand === id));
+    button.onclick = () => {
+      if (brand === id) return;
+      brand = id;
+      catalogList.scrollTop = 0;
+      renderCatalog();
+      brandOptions.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+    };
+    return button;
+  }));
+}
+
 function renderCatalog(restoreKey) {
   const selected = new Set(workspace.devices);
   const query = searchQuery.trim().toLowerCase().replace(/(\d)\s*[x×*]\s*(?=\d)/g, '$1x');
@@ -375,25 +397,25 @@ function renderCatalog(restoreKey) {
     groupButtons.get(type).setAttribute('aria-pressed', String(!query && type === group));
     groupCounts.get(type).textContent = String(keysForGroup(type).length-1);
   }
-  let keys;
+  const keys = keysForGroup(group);
+  filterBrands(keys, Boolean(query));
   let shown;
   if (query) {
-    keys = allCatalogKeys().filter(key => {
+    shown = allCatalogKeys().filter(key => {
       const device = deviceFor(key);
       if (!device) return false;
       const haystack = [
         device.label,
+        ...(brandOf(key)?.slice(0, 2) ?? []),
         tr(device.type),
         device.layout ? device.layout.join('x') + ' ' + sizeText(device.layout) : tr('跟随窗口 自适应'),
       ].join(' ').toLowerCase();
       return haystack.includes(query);
     });
-    shown = keys;
   } else {
-    keys = keysForGroup(group).slice(0,-1);
-    shown = expanded ? keys : keys.filter((key, index) => index < visibleCards || selected.has(key));
+    // Each category ends with its own custom device, independent of brand.
+    shown = keys.filter(key => !brand || key === keys.at(-1) || brandOf(key)?.[0] === brand);
   }
-  if(!query)shown.push(keysForGroup(group).at(-1));
   const cards = shown.flatMap(key => {
     const device = deviceFor(key);
     if (!device) return [];
@@ -439,12 +461,6 @@ function renderCatalog(restoreKey) {
   });
   element('device-cards').replaceChildren(...cards);
   searchEmpty.hidden = !query || cards.length > 0;
-  const more = element('more-devices');
-  more.hidden = Boolean(query) || !keys.some((key,i)=>i>=visibleCards && !selected.has(key));
-  more.textContent = '';
-  more.title = expanded ? tr('精简列表') : tr('展开全部 {n} 项', {n: keys.length});
-  more.setAttribute('aria-label', more.title);
-  more.setAttribute('aria-expanded', String(expanded));
   arrangeBoardButton.hidden = workspace.devices.length === 0;
   selectionMessage();
   renderCatalogCollapse();
@@ -484,8 +500,12 @@ function changeSelection(restoreKey) {
 
 function selectDevice(key, restoreKey = key) {
   if (androidMode) {
-    if (screenLocked || !chooseAndroidScreen?.(key)) return;
-    group = catalog.get(key).type;
+    if (screenLocked) return;
+    if (workspace.devices.length === 1 && workspace.devices[0] === key) {
+      selectionMessage(localText('请先选另一台，再取消当前设备。', 'Select another device first.', '먼저 다른 기기를 선택하세요.'), true);
+      return;
+    }
+    if (!chooseAndroidScreen?.(key)) return;
     renderCatalog(restoreKey);
     return;
   }
@@ -524,8 +544,8 @@ for (const type of groups) {
   button.append(label, count);
   button.addEventListener('click', () => {
     group = type;
-    catalogBody.scrollTop=0;
-    expanded = false;
+    catalogList.scrollTop = 0;
+    brand = '';
     if (searchQuery) {
       searchQuery = '';
       deviceSearch.value = '';
@@ -543,6 +563,7 @@ for (const type of groups) {
 
 deviceSearch.addEventListener('input', () => {
   searchQuery = deviceSearch.value;
+  catalogList.scrollTop = 0;
   if (searchQuery.trim() && state.catalogCollapsed) {
     state.catalogCollapsed = false;
     remember();
@@ -556,7 +577,18 @@ stage.addEventListener('pointerdown', collapseCatalog);
 window.addEventListener('blur', () => {
   if (stage.contains(document.activeElement)) collapseCatalog();
 });
-toggleCatalogButton.addEventListener('click', () => setCatalogCollapsed(!state.catalogCollapsed));
+toggleCatalogButton.addEventListener('click', event => {
+  setCatalogCollapsed(!state.catalogCollapsed);
+  selectionMessage();
+  if (!state.catalogCollapsed && event.detail === 0) {
+    (brandOptions.hidden ? catalogList.querySelector('button:enabled') : brandOptions.querySelector('[aria-pressed=true]'))?.focus();
+  }
+});
+catalogPanel.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || state.catalogCollapsed || (event.target === deviceSearch && deviceSearch.value)) return;
+  setCatalogCollapsed(true);
+  toggleCatalogButton.focus();
+});
 arrangeBoardButton.addEventListener('click', () => {
   resetCanvas();
   for (const frame of workspace.frames.values()) {
@@ -568,16 +600,6 @@ arrangeBoardButton.addEventListener('click', () => {
   render();
 });
 
-element('more-devices').addEventListener('click', () => {
-  const previous = new Set([...element('device-cards').querySelectorAll('.device-card')].map(card=>card.dataset.key));
-  expanded = !expanded;
-  renderCatalog();
-  const added = expanded && [...element('device-cards').querySelectorAll('.device-card')].find(card=>!previous.has(card.dataset.key));
-  if (!added) catalogBody.scrollTop=0;
-  else if (added.getBoundingClientRect().bottom>catalogBody.getBoundingClientRect().bottom) {
-    catalogBody.scrollTop += added.getBoundingClientRect().top-catalogBody.getBoundingClientRect().top-4;
-  }
-});
 const themeToggle = element('theme-toggle');
 themeToggle.addEventListener('click', () => {
   state.theme = state.theme === 'dark' ? 'light' : 'dark';
@@ -995,14 +1017,11 @@ function makeTile(key) {
     const original = deviceFor(key);
     if (!settings || !original || original.desktop) return;
     activateTile(tile);
-    const prev = tile.metrics;
-    commitFit();
-    settings.rotated = !settings.rotated;
-    if (prev?.position) {
-      const centerX = prev.position.x + prev.width / 2;
-      const centerY = prev.position.y + prev.height / 2;
-      settings.position = cleanPosition({ x: centerX - prev.height / 2, y: centerY - prev.width / 2 });
+    if (androidMode) {
+      rotateAndroidScreen?.(key);
+      return;
     }
+    applyRotation(tile, !settings.rotated);
     rememberWorkspace();
     render();
   });
@@ -1112,6 +1131,34 @@ function makeTile(key) {
   renderEmptyQuick(tile);
   setTileAddress(tile);
   return tile;
+}
+
+function applyRotation(tile, turned) {
+  const settings = workspace.frames.get(tile.key);
+  if (settings.rotated === turned) return;
+  const prev = tile.metrics;
+  commitFit();
+  settings.rotated = turned;
+  if (prev?.position) {
+    const centerX = prev.position.x + prev.width / 2;
+    const centerY = prev.position.y + prev.height / 2;
+    settings.position = cleanPosition({x:centerX - prev.height / 2, y:centerY - prev.width / 2});
+  }
+}
+
+function updateRotationControl(tile) {
+  const {device, rotated} = tile.metrics;
+  const [w,h] = device.layout;
+  const square = androidMode && w === h;
+  const landscape = w > h;
+  const label = screenLocked ? localText('停止预览后可旋转','Stop preview to rotate','미리보기 중지 후 회전 가능')
+    : square ? localText('正方形屏幕无需旋转','Square display','정사각형 화면')
+    : landscape ? tr('切回竖屏') : tr('旋转为横屏');
+  tile.rotate.hidden = Boolean(device.desktop);
+  tile.rotate.disabled = screenLocked || square;
+  tile.rotate.setAttribute('aria-pressed', String(rotated));
+  tile.rotate.setAttribute('aria-label', label);
+  tile.rotate.title = label;
 }
 
 function measureTile(tile, density, available) {
@@ -1228,10 +1275,7 @@ function renderTile(tile, activeKey) {
   tile.toggleStatus.title = settings.statusBar === 'auto' && !showBar && (tile.autoHint.fullscreen || tile.autoHint.hasBuiltinStatusBar)
     ? tr('检测到当前页面已自带状态栏或全屏，已自动收起')
     : tr('切换当前设备的状态栏显示或收起');
-  tile.rotate.hidden = Boolean(device.desktop);
-  tile.rotate.setAttribute('aria-pressed', String(Boolean(rotated)));
-  tile.rotate.setAttribute('aria-label', rotated ? tr('切回竖屏') : tr('旋转为横屏'));
-  tile.rotate.title = tile.rotate.getAttribute('aria-label');
+  updateRotationControl(tile);
   const liveUrl = tile.currentLiveUrl || tileUrl(tile);
   const link = tile.root.querySelector('.tile-external');
   link.hidden = !liveUrl;
@@ -1254,7 +1298,7 @@ function renderFooter(tile, spec, density) {
   }
   const { device, rotated, zoom, active, percent, canFull } = tile.metrics;
   const hasSize = Boolean(device.screenMm);
-  singleDevice.textContent = (androidMode ? (tr('外框 · ')):'') + device.label + (rotated ? tr('（横屏）') : '');
+  singleDevice.textContent = (androidMode ? (tr('外框 · ')):'') + device.label + (rotated ? (device.layout[0]>device.layout[1]?tr('（横屏）'):localText('（竖屏）',' (portrait)',' (세로)')) : '');
   singleDimensions.textContent = device.desktop ? sizeText(device.layout) + tr(' 逻辑像素')
     : hasSize ? tr('亮屏 ') + mm(device.screenMm) + (device.bodyMm ? tr(' · 机身 ') + mm(device.bodyMm) : '')
       : tr('网页尺寸 ') + sizeText(device.layout) + ' px';
@@ -2356,7 +2400,7 @@ if (androidMode) {
     const d=deviceFor(key);
     registerScreen(key,d.label,d.layout);
   }
-  chooseAndroidScreen = mountAndroid(selectedTile().viewportHost,stage,androidSettings,(keys,rotated=false,compare=false)=>{
+  const android = mountAndroid(selectedTile().viewportHost,stage,androidSettings,(keys,isTurned)=>{
     const layout=rememberAndroidLayout&&stored('localStorage','device-preview.android.layout',{})||{};
     const primary=keys[0];
     const oldZoom=workspace.frames.get(workspace.devices[0]).zoom;
@@ -2371,14 +2415,18 @@ if (androidMode) {
           zoom:['fit','full','handheld','manual'].includes(zoom?.mode)?{mode:zoom.mode,percent:clampPercent(zoom.percent)}:{...oldZoom}});
       }
     }
-    workspace.frames.get(primary).rotated=rotated;
-    document.body.classList.toggle('android-compare',compare);
+    for (const key of keys) {
+      const turned=isTurned(key), tile=tiles.get(key);
+      if (tile) applyRotation(tile,turned);
+      else workspace.frames.get(key).rotated=turned;
+    }
     renderCatalog();
     render();
     if(keys.length===1)scrollTileIntoView(selectedTile());
     return keys.map(key=>tiles.get(key));
   }, locked => {
     screenLocked = locked;
+    for (const tile of tiles.values()) updateRotationControl(tile);
     for (const card of element('device-cards').querySelectorAll('button')) card.disabled = locked;
   },()=>workspace.devices.indexOf(workspace.active),()=>selectionMessage(tr('最多同时预览 {max} 台，请先移除一台。',{max:maximumTiles}),true),
   (key,turned)=>{
@@ -2387,5 +2435,7 @@ if (androidMode) {
   },on=>{
     rememberAndroidLayout=on;
     if(on)rememberWorkspace();
-  });
+  },alignAllActions);
+  chooseAndroidScreen=android.selectScreen;
+  rotateAndroidScreen=android.rotateScreen;
 }

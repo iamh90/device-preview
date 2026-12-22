@@ -1,0 +1,36 @@
+{
+  "name": "多端尺寸预览 · 安卓",
+  "short_name": "多端尺寸预览",
+  "id": "/",
+  "scope": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1061b5",
+  "icons": [
+    {
+      "src": "/apk-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/apk-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/?open=apk",
+      "accept": {
+        "application/vnd.android.package-archive": [
+          ".apk"
+        ],
+        "application/zip": [
+          ".apks",
+          ".xapk"
+        ]
+      }
+    }
+  ]
+}

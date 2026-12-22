@@ -45,7 +45,6 @@ for(const side of ['in','out']){
   reference.set('mate-x6-'+side,[null,null,null,12]);
 }
 
-
 function referenceText(id){
   const [chip,cpu,gpu,ram]=reference.get(id)??[];
   const count=n=>n+t(' 核',' cores','코어');
@@ -58,11 +57,13 @@ const errors = {
   profile:t('模拟器未能应用该规格，请换一个尺寸再试。','Could not apply this profile. Try another size.','이 화면 사양을 적용할 수 없습니다. 다른 크기를 선택하세요.'),
   busy:t('模拟器正在使用，请先在另一页停止。','Stop the other preview first.','에뮬레이터가 사용 중입니다. 다른 탭에서 미리보기를 먼저 중지하세요.'),
   setup:t('请先配置安卓 SDK 和专用测试机，详见使用说明。','Set up the Android SDK and test emulator first. See USAGE.','사용 설명서에 따라 Android SDK와 전용 테스트 에뮬레이터를 설정하세요.'),
+  debug:t('无法确认 ADB 权限。请关闭 Root 或选择可调试的 AOSP 镜像。','Cannot verify ADB privileges. Disable Root or choose a debug AOSP image.','ADB 권한을 확인할 수 없습니다. Root를 끄거나 AOSP 이미지를 선택하세요.'),
   boot:t('模拟器未就绪，请检查虚拟化支持后重试。','Emulator unavailable. Check virtualization and retry.','에뮬레이터가 준비되지 않았습니다. 가상화 지원 여부를 확인하고 다시 시도하세요.'),
-  apk:t('请选择单个可独立安装的 APK（最大 512 MB）。','Select one standalone APK up to 512 MB.','단독으로 설치할 수 있는 APK 파일 하나를 선택하세요(최대 512MB).'),
+  archive:t('请使用通用 APK 或针对这台设备打好的单应用分包。暂不支持 OBB 和多设备集合。','Use a universal APK or a single device-targeted split set. OBB and multi-device sets are unsupported.','범용 APK 또는 기기별 분할 패키지를 선택하세요. OBB 및 여러 기기용 묶음은 지원하지 않습니다.'),
+  apk:t('未识别到可启动的应用，请检查安装包。','No launchable app found. Check the package.','실행 가능한 앱이 없습니다. 설치 파일을 확인하세요.'),
   install:t('安装失败，请核对安卓版本、签名和处理器架构。','Install failed. Check Android version, signature and CPU architecture.','설치하지 못했습니다. Android 버전, 앱 서명 및 CPU 아키텍처를 확인하세요.'),
   launch:t('应用未能启动，请检查启动入口。','App did not launch. Check its launcher activity.','앱을 시작하지 못했습니다. 시작 액티비티를 확인하세요.'),
-  stream:t('画面连接中断，请重新选择 APK。','Stream disconnected. Select your APK again.','화면 연결이 끊겼습니다. APK를 다시 선택하세요.')
+  stream:t('画面连接中断，请重新选择安装包。','Stream disconnected. Select your package again.','화면 연결이 끊겼습니다. APK를 다시 선택하세요.')
 };
 
 export function registerCustomScreen(id,name,[w,h]){
@@ -72,7 +73,7 @@ export function registerCustomScreen(id,name,[w,h]){
   screens.set(id,{id,name,...dimensions,dpWidth:p.dpWidth,dpHeight:p.dpHeight});
 }
 
-export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, active, warnLimit, orient, rememberPosition) {
+export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, active, warnLimit, orient, rememberPosition, alignActions) {
   const bar=byId('apk-bar'), status=byId('apk-status'), stop=byId('apk-stop'), file=byId('apk-file');
   const drop=document.createElement('div'), pick=document.createElement('button');
   const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{alpha:false});
@@ -87,6 +88,26 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   drop.append(pick,document.createTextNode(t('或拖入单个 APK','or drop one APK here','또는 APK 파일 하나를 여기에 놓으세요.')),
     document.createElement('small'));
   drop.lastChild.textContent=t('仅安装到本机测试模拟器','Installs only on the local test emulator','이 컴퓨터의 테스트 에뮬레이터에만 설치됩니다.');
+  const shortPick=document.createElement('span');
+  shortPick.textContent='APK';shortPick.setAttribute('aria-hidden','true');
+  pick.setAttribute('aria-label',pick.textContent);pick.append(shortPick);
+  let archives=false;
+  const packageType=name=>name.split('.').at(-1).toLowerCase();
+  const supported=name=>archives?/[.](apk|xapk|apks)$/i.test(name):/[.]apk$/i.test(name);
+  const dragHint=document.createElement('span');
+  dragHint.textContent=drop.childNodes[1].textContent;drop.childNodes[1].replaceWith(dragHint);
+
+  function packageProblem(files){
+    if(files.length!==1)return t('请一次只选一个安装包。','Choose one package at a time.','설치 파일을 하나만 선택하세요.');
+    const {name,size}=files[0];
+    if(!size)return t('安装包为空，请重新选择。','The package is empty. Choose another file.','빈 파일입니다. 다른 파일을 선택하세요.');
+    if(size>512*1024**2)return t('文件过大，请选择不超过 512 MiB 的安装包。','Choose a package up to 512 MiB.','512MiB 이하의 파일을 선택하세요.');
+    if(supported(name))return '';
+    return archives?t('请选择 APK、APKS 或 XAPK 文件。','Choose an APK, APKS or XAPK file.','APK, APKS 또는 XAPK 파일을 선택하세요.'):
+      t('当前环境只支持单个 APK 文件。','This environment accepts standalone APKs only.','현재 환경은 단일 APK 파일만 지원합니다.');
+  }
+  const unreadable=t('无法读取安装包，请检查文件后重新选择。','Cannot read the package. Check the file and try again.','설치 파일을 확인하고 다시 선택하세요.');
+  const damaged=t('安装包格式无效，请检查文件是否完整。','Invalid package. Check that the file is complete.','설치 파일이 올바르지 않습니다. 파일을 확인하세요.');
   host.append(canvas,drop);
   bar.hidden=false;
   let ready=idle;
@@ -113,7 +134,6 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     el.type='button';
     return el;
   };
-  const swap=button(settings,t('切换横竖屏','Rotate','화면 회전'));
   const more=button(settings,t('主屏参数','Primary display','기본 화면 설정'));
   const specs=make(settings,'div');
   specs.id='apk-reference';
@@ -175,7 +195,6 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     holder.append(label);
     return input;
   };
-  const compare=toggle(t('多屏对比','Compare screens','화면 비교'),saved?.multiSelect!==false);
   const linked=toggle(t('同步同一应用','Sync same app','같은 앱 동기화'),saved?.linked!==false);
   linked.parentElement.className='apk-link';
   linked.title=t('按相对位置同步点击和滑动。布局不同可能点错，提交前请关闭。','Mirrors relative taps and swipes. Disable before submitting or if layouts differ.','상대 위치로 탭과 스와이프를 동기화합니다. 제출 전이나 배치가 다르면 끄세요.');
@@ -185,7 +204,8 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   const viewButtons=[
     button(settings,t('显示','Display','화면')),
     button(settings,t('声音','Audio','소리')),
-    button(settings,t('窗口与退出','Window & exit','창 및 종료'))
+    button(settings,t('窗口与退出','Window & exit','창 및 종료')),
+    button(settings,t('开发','Dev','개발'))
   ];
   const viewPanel=make(settings,'div');
   viewPanel.id='apk-display-options';
@@ -196,12 +216,12 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     viewButtons.forEach(b=>b.setAttribute('aria-expanded',String(b===trigger)));
     if(trigger){
       expand(false);
-      [pictureGroup,audioGroup,windowGroup].forEach((section,i)=>section.hidden=trigger!==viewButtons[i]);
+      [pictureGroup,audioGroup,windowGroup,devGroup].forEach((section,i)=>section.hidden=trigger!==viewButtons[i]);
     }
   }
   viewOpen(false);
   viewPanel.addEventListener('keydown',e=>{
-    if(e.key==='Escape'){e.stopPropagation();openView?.focus();viewOpen(false)}
+    if(e.key==='Escape'){e.stopPropagation();openView?.focus();viewOpen(false);settings.scrollTop=0}
   });
   for(const trigger of viewButtons){
     trigger.setAttribute('aria-controls',viewPanel.id);
@@ -214,8 +234,11 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     if(panel.hidden){settings.scrollTop=0;return}
     // Keep the selected trigger reachable even when the whole panel cannot fit.
     const top=settings.getBoundingClientRect().top;
-    const clipped=panel.getBoundingClientRect().bottom-top-settings.clientHeight;
-    if(clipped>0)settings.scrollTop+=Math.max(0,Math.min(clipped+3,trigger.getBoundingClientRect().top-top-3));
+
+    const bottom=panel.getBoundingClientRect().bottom;
+    const anchor=trigger.closest('.apk-actions')||trigger;
+    const limit=anchor.getBoundingClientRect().top-top-3;
+    if(bottom-top>settings.clientHeight||limit<0)settings.scrollTop+=limit;
   }
   for(const trigger of [more,perfButton])trigger.onclick=()=>{
     const open=trigger.getAttribute('aria-expanded')!=='true';
@@ -246,7 +269,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   function updateDirection(p){
     const native=screens.get(p.key);
     const landscape=p.canvas.width>p.canvas.height;
-    const turn=follow.checked&&p.drawn?landscape!==(native.width>native.height):!p.index&&rotated;
+    const turn=follow.checked&&p.drawn?landscape!==(native.width>native.height):isTurned(p.key);
     orient(p.key,turn);
   }
   const sound=toggle(t('启用安卓音频','Enable Android audio','Android 오디오 사용'),saved?.audio===true);
@@ -269,12 +292,176 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   make(pictureGroup,'small',t('切到其他窗口时降低投屏帧率，安卓应用继续运行。','When you switch windows, only the preview slows down. Android apps keep running.','다른 창으로 이동하면 미리보기만 느려지며 앱은 계속 실행됩니다.'));
   const windowGroup=group(t('窗口与退出','Window & exit','창 및 종료'),[fixed,follow,keep,askStop]);
   const audioGroup=group(t('声音','Audio','소리'),[sound,autoMute]);
+  pictureGroup.className='apk-picture';
+  windowGroup.className='apk-window';
+  audioGroup.className='apk-sound';
+  for(const group of [pictureGroup,windowGroup,audioGroup])group.querySelector('h3').className='sr';
   for(const [field,action] of [[output,mute],[input,mic]]){
     const row=make(audioGroup,'div');
     row.className='apk-audio-row';
     row.append(field.parentElement,action);
   }
   audioGroup.append(audioNote);
+  const devGroup=group(t('开发与调试','Developer tools','개발 도구'),[]);
+
+  devGroup.className='apk-dev';
+  const devTitle=devGroup.querySelector('h3');
+  const keepActive=toggle(t('减少后台限制','Reduce idle restrictions','백그라운드 제한 완화'),false);
+
+  const elevated=toggle('ADB Root',false);
+  const bridge=toggle(t('网络桥接','Network bridge','네트워크 브리지'),false);
+  const phone=make(make(devGroup,'label',t('模拟号码','Test number','테스트 번호')),'input');
+  phone.type='tel';phone.autocomplete='off';phone.spellcheck=false;
+  phone.placeholder=t('可选，7–15 位数字','Optional, 7–15 digits','선택, 7~15자리');
+  const phoneError=make(devGroup,'small');
+  phoneError.id='apk-number-error';phoneError.setAttribute('role','alert');
+
+  function checkPhone(){
+    const valid=!phone.value.trim()||/^\+?[0-9]{7,15}$/.test(phone.value.trim());
+    phone.setAttribute('aria-invalid',String(!valid));
+    phoneError.textContent=valid?'':t('请输入 7 至 15 位数字，可在开头加 +。','Enter 7–15 digits with an optional leading +.','숫자 7~15자리, 맨 앞 + 가능');
+    return valid;
+  }
+  phone.onblur=checkPhone;
+  phone.oninput=()=>{if(phoneError.textContent)checkPhone()};
+
+  function settingRow(el,id){
+    const row=make(devGroup,'div');
+    row.className='apk-dev-row';
+    row.append(el.parentElement);
+    const note=make(row,'small');
+    note.id='apk-'+id+'-note';
+    el.setAttribute('aria-describedby',note.id);
+    return note;
+  }
+  const rootHint=settingRow(elevated,'root');
+  const bridgeHint=settingRow(bridge,'bridge');
+  const idleHint=settingRow(keepActive,'idle');
+  idleHint.textContent=t('减少应用休眠，系统仍可结束进程。','Limits Doze for test apps. Android can still stop them.','앱 절전을 줄이지만 시스템에서 종료할 수 있습니다.');
+  const numberRow=make(devGroup,'div');
+  numberRow.className='apk-dev-row';
+  numberRow.append(phone.parentElement,phoneError);
+  const numberHint=make(numberRow,'small',t('请只填虚构的测试号码。','Use a fictional test number.','가상의 테스트 번호만 입력하세요.'));
+  numberHint.id='apk-phone-note';
+  phone.setAttribute('aria-describedby',numberHint.id+' '+phoneError.id);
+  const actionsDev=make(devGroup,'div');
+  const inspect=button(actionsDev,t('读取设备信息','Inspect device','기기 정보'));
+  const send=button(actionsDev,t('传入文件','Send file','파일 보내기'));
+  const files=button(actionsDev,t('接收文件','Get files','파일 받기'));
+  const picker=make(actionsDev,'input');picker.type='file';picker.multiple=true;picker.hidden=true;
+  actionsDev.className='apk-dev-actions';
+  const hint=make(devGroup,'small');
+  const report=make(devGroup,'output');report.setAttribute('aria-live','polite');
+
+  const devTools=make(devGroup,'div');
+  devTools.className='apk-dev-tools';
+  devTools.append(actionsDev,hint,report);
+  let hasBridge=false;
+  function devState(){
+    const aosp=available.some(x=>x.name===system.value&&x.aosp);
+    if(!aosp)elevated.checked=false;
+    if(!hasBridge)bridge.checked=false;
+    elevated.disabled=!aosp||bridge.checked||!!session;
+    bridge.disabled=!hasBridge||elevated.checked||!!session;
+
+    phone.disabled=keepActive.disabled=!!session;
+    rootHint.textContent=!aosp?t('需要可调试的 AOSP 镜像。','Requires a debug AOSP image.','디버그 AOSP 이미지가 필요합니다.'):
+      bridge.checked?t('先关闭网络桥接。','Turn off bridging first.','먼저 브리지를 끄세요.'):
+      t('只提升 ADB 调试权限，应用仍用普通权限。','Elevates ADB only. Apps retain normal permissions.','ADB 권한만 높입니다. 앱 권한은 그대로입니다.');
+    bridgeHint.textContent=!hasBridge?t('未配置专用桥接网卡。','No dedicated bridged adapter configured.','전용 브리지 어댑터가 없습니다.'):
+      elevated.checked?t('先关闭 ADB Root。','Turn off ADB Root first.','먼저 ADB Root를 끄세요.'):
+      t('测试机会连接到局域网。','Connects the emulator to the LAN.','테스트 기기를 LAN에 연결합니다.');
+    actionsDev.hidden=!session?.title;
+    devGroup.classList.toggle('apk-running',!actionsDev.hidden);
+    if(actionsDev.hidden&&devTools!==devGroup.lastElementChild)devGroup.append(devTools);
+    if(!actionsDev.hidden&&devTools!==devGroup.firstElementChild)devGroup.prepend(devTools);
+    devTitle.textContent=actionsDev.hidden?t('仅本次启动','This launch only','이번 실행에만 적용'):
+      t('本次启动设置','Launch settings','실행 설정');
+    hint.textContent=actionsDev.hidden?t('启动应用后可查看 ADB、机型、图形信息并传输文件。','Launch an app to inspect ADB, model and graphics or transfer files.','앱 실행 후 ADB, 모델, 그래픽을 확인하고 파일을 전송할 수 있습니다.'):
+      t('交换目录 Download/DevicePreview · 单文件最多 32 MiB，重名不覆盖，停止后清空。','Download/DevicePreview · 32 MiB per file. No overwrite. Cleared on stop.','Download/DevicePreview · 파일당 32MiB, 덮어쓰기 없이 종료 시 삭제됩니다.');
+  }
+  elevated.onchange=bridge.onchange=devState;
+  send.onclick=()=>picker.click();
+  const problem=t('操作失败，请检查文件名、设备状态后重试。','Check the file name and device, then retry.','파일 이름과 기기 상태를 확인하세요.');
+
+  function showDevice(data){
+    const grid=document.createElement('dl');
+    function entry(label,value){
+      if(!value)return;
+      make(grid,'dt',label);
+      make(grid,'dd',value);
+    }
+    entry('ADB',data.serial+' · '+(data.uid==='0'?'Root':'UID '+data.uid));
+    entry(t('系统机型','Model','시스템 모델'),[data.model,'API '+data.api,data.abi].join(' · '));
+    entry(t('系统刷新','Refresh','시스템 주사율'),data.refresh&&data.refresh+' Hz');
+    entry(t('系统报告渲染率','Render rate','렌더링 속도'),data.hz&&data.hz+' Hz');
+    entry(t('指定 Vulkan','Requested GPU','요청한 GPU'),data.requested);
+    entry('Vulkan',data.vk?.length?data.vk.join(', '):t('未检测到设备','No device detected','기기 미감지'));
+    entry('OpenGL ES',data.gl);
+    if(keepActive.checked)entry(t('低电耗豁免','Doze exception','절전 예외'),data.idleExempt?.join(', ')||t('未确认','Unverified','미확인'));
+    report.replaceChildren(grid);
+    if(openView===viewButtons[3])revealOptions(viewButtons[3],viewPanel);
+  }
+  async function devCall(path,file,name,progress){
+    const s=session;
+    if(!s?.title||s.devBusy)return;
+    s.devBusy=true;
+    for(const el of [send,files,inspect])el.disabled=true;
+    report.textContent=progress||t('处理中…','Working…','처리 중…');
+    try{
+      const response=await request(s,path,file,0,undefined,name?{'X-File':encodeURIComponent(name)}:{});
+      if(!response.ok)throw Error(String(response.status));
+      const data=path==='export'?await response.blob():await response.json();
+      if(session!==s)return;
+      if(path==='inspect'){
+        showDevice(data);
+      }else if(path==='files'){
+        report.textContent=data.length?'':t('交换目录为空。','No files available.','파일이 없습니다.');
+
+        for(const entry of data){
+          const save=button(report,'↓ '+entry);
+          save.onclick=async()=>{
+            await devCall('export',undefined,entry);
+            if(session===s){files.focus({preventScroll:true});report.scrollIntoView({block:'nearest'})}
+          };
+        }
+      }else if(path==='export'){
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(data);a.download=name;a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        report.textContent=t('已请求保存 ','Save requested: ','저장 요청 ')+name;
+      }else report.textContent=t('已传入 ','Sent ','전송됨 ')+name;
+      return true;
+    }catch(e){
+      if(session===s)report.textContent=path==='inspect'?t('无法读取设备信息，请检查模拟器是否仍在运行。','Cannot inspect this device. Check that the emulator is running.','에뮬레이터가 실행 중인지 확인하세요.'):e.message==='409'?t('文件重名或设备忙，请改名或重试。','Name exists or device busy. Rename or retry.','파일이 있거나 기기가 사용 중입니다.'):e.message==='413'?t('请选择 1 字节至 32 MiB 的文件。','Choose a file from 1 byte to 32 MiB.','1바이트~32MiB 파일을 선택하세요.'):problem;
+    }finally{
+      s.devBusy=false;
+      if(s===session)for(const el of [send,files,inspect])el.disabled=false;
+    }
+  }
+  picker.onchange=async()=>{
+    const selected=Array.from(picker.files??[]),s=session;
+    picker.value='';
+    if(selected.some(f=>!f.size||f.size>32*1024**2)){
+      report.textContent=t('每个文件需为 1 字节至 32 MiB。','Each file must be 1 byte to 32 MiB.','파일당 1바이트~32MiB만 가능합니다.');
+      return;
+    }
+    let sent=0;
+    for(const file of selected){
+      if(!s||session!==s)return;
+      const ok=await devCall('import',file,file.name,(sent+1)+' / '+selected.length+' · '+file.name);
+      if(session!==s)return;
+      if(!ok){
+        report.textContent=sent+' / '+selected.length+' · '+file.name+' · '+report.textContent;
+        return;
+      }
+      sent++;
+    }
+    if(sent>1)report.textContent=t('已传入 ','Sent ','전송됨 ')+sent+' / '+selected.length;
+  };
+  inspect.onclick=()=>devCall('inspect');
+  files.onclick=()=>devCall('files');
+
   const audioError=t('音频不可用，请检查权限、设备或重启预览。','Check audio permissions and devices, or restart preview.','오디오 권한과 장치를 확인하거나 미리보기를 다시 시작하세요.');
   const micLabel=t('开启麦克风','Enable mic','마이크 켜기');
   const micOff=t('关闭麦克风','Disable mic','마이크 끄기');
@@ -288,9 +475,10 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     mic.textContent=session?.mic?micOff:micLabel;
     mic.setAttribute('aria-pressed',String(!!session?.mic));
     input.disabled=!!session?.mic;
-    output.disabled=!window.AudioContext?.prototype.setSinkId;
-    if(!sound.checked)audioNote.textContent=t('启动前开启，所有屏幕共用音频。麦克风需单独开启。','Enable before launch. All screens share audio. Microphone access is separate.','시작 전에 켜세요. 모든 화면이 소리를 공유하며 마이크는 별도로 켭니다.');
-    else if(!live&&!session)audioNote.textContent='';
+    output.disabled=!(window.AudioContext?.prototype.setSinkId||window.HTMLMediaElement?.prototype.setSinkId);
+    if(!sound.checked&&session)audioNote.textContent=t('本次未启用音频。请先停止预览，再开启音频。','Stop the preview to enable audio for the next launch.','미리보기를 중지한 후 오디오를 켜세요.');
+    else if(!sound.checked)audioNote.textContent=t('启动前开启，所有屏幕共用音频。麦克风需单独开启。','Enable before launch. All screens share audio. Microphone access is separate.','시작 전에 켜세요. 모든 화면이 소리를 공유하며 마이크는 별도로 켭니다.');
+    else if(!live&&!session)audioNote.textContent=t('启动应用后可静音或开启麦克风。','Launch an app to mute or turn on the microphone.','앱 실행 후 음소거하거나 마이크를 켤 수 있습니다.');
   }
   let enumeration=0;
   async function updateAudioDevices(){
@@ -312,7 +500,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     if(!sound.checked)return;
     const s=session,previous=output.value;
     await updateAudioDevices();
-    if(!previous||output.value||s!==session||!s?.context||s.context.sinkId!==previous)return;
+    if(!previous||output.value||s!==session||!s?.context||(s.player??s.context).sinkId!==previous)return;
     // Do not silently switch playback from disconnected headphones to speakers.
     s.muted=true;audioVisibility();soundUI();
     audioNote.textContent=audioError;
@@ -328,24 +516,33 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   }
   function audioVisibility(){
     const s=session;
+    if(document.hidden)closeMic(s);
     if(!s?.gain)return;
     const silent=s.muted||(autoMute.checked&&document.hidden);
     s.gain.gain.value=silent?0:1;
-    if(document.hidden)closeMic(s);
     if(silent){
       s.speaker?.abort();
-      s.speaker=null;
+      for(const source of s.queued??[]){source.stop();source.disconnect()}
+      s.queued?.clear();s.speaker=null;
     }else if(!s.speaker&&s.title)void play(s);
   }
   async function openAudio(s){
     if(!s.context){
       s.context=new AudioContext({sampleRate:48000,latencyHint:'interactive'});
       s.gain=s.context.createGain();
-      s.gain.connect(s.context.destination);
+      if(!s.context.setSinkId&&window.HTMLMediaElement?.prototype.setSinkId){
+        s.player=new Audio();
+        const destination=s.context.createMediaStreamDestination();
+        s.gain.connect(destination);
+        s.player.srcObject=destination.stream;
+      }else s.gain.connect(s.context.destination);
       s.gain.gain.value=0;
     }
     await s.context.resume();
-    if(s.context.setSinkId)await s.context.setSinkId(output.value);
+    if(session!==s)return;
+    const sink=s.player??s.context;
+    if(sink.setSinkId&&sink.sinkId!==output.value&&output.value!=='choose')await sink.setSinkId(output.value);
+    if(s.player&&session===s)await s.player.play();
   }
   async function play(s){
     const token=s.speaker=new AbortController();
@@ -377,6 +574,8 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
         const source=ctx.createBufferSource();
         source.buffer=audio;source.connect(s.gain);
         next=Math.max(ctx.currentTime+.018,next);
+        (s.queued??=new Set()).add(source);
+        source.onended=()=>{s.queued.delete(source);source.disconnect()};
         source.start(next);next+=audio.duration;
       }
     }catch{
@@ -393,7 +592,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     const m=s.mic={};soundUI();
     try{
       const stream=await devices.getUserMedia({audio:input.value?{deviceId:{exact:input.value}}:true,video:false});
-      if(s!==session||s.mic!==m||document.hidden){stream.getTracks().forEach(t=>t.stop());return}
+      if(s!==session||s.mic!==m||document.hidden){stream.getTracks().forEach(t=>t.stop());if(s.mic===m)closeMic(s);return}
       m.stream=stream;
       void updateAudioDevices();
       stream.getAudioTracks()[0].onended=()=>{if(m===s.mic)closeMic(s)};
@@ -424,23 +623,26 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
         if(![...output.options].some(o=>o.value===device.deviceId))output.add(new Option(device.label||device.kind,device.deviceId));
         output.value=device.deviceId;
       }
-      if(session?.context)await session.context.setSinkId(output.value);
-    }catch{output.value=session?.context?.sinkId||'';audioNote.textContent=audioError}
+      if(session?.context)await (session.player??session.context).setSinkId(output.value);
+      audioNote.textContent='';
+    }catch{output.value=(session?.player??session?.context)?.sinkId||'';audioNote.textContent=audioError}
   };
   sound.onchange=()=>{soundUI();void updateAudioDevices();updateSettings();revealOptions(viewButtons[1],viewPanel)};
   autoMute.onchange=()=>{audioVisibility();updateSettings()};
   soundUI();void updateAudioDevices();
-  const peerIds=compare.checked&&Array.isArray(saved?.peers)?[...new Set(saved.peers.filter(k=>screens.has(k)&&k!==screenId))].slice(0,3):[];
+  const peerIds=Array.isArray(saved?.peers)?[...new Set(saved.peers.filter(k=>screens.has(k)&&k!==screenId))].slice(0,3):[];
   const panels=new Map();
-  const replaceLabel=t('更换 APK','Change APK','APK 변경');
-  const waiting=t('跟随主屏打开 APK','Opens the main APK','기본 화면과 같은 APK 열기');
-  const missing=t('应用未在此屏独立打开，可更换 APK','App did not open independently. Try another APK.','이 화면에서 독립 실행되지 않았습니다. 다른 APK를 선택하세요.');
-  const limitFps=choice(t('刷新率上限','Refresh limit','새로고침 한도'),[15,30,60].map(n=>[n,n+' Hz']));
-  limitFps.value=String([15,30,60].includes(saved?.fps)?saved.fps:60);
+  const replaceLabel=t('更换应用','Change app','앱 변경');
+  const waiting=t('跟随主屏打开应用','Opens the main app','기본 화면과 같은 앱 열기');
+  const missing=t('应用未在此屏独立打开，可更换应用','App did not open independently. Try another APK.','이 화면에서 독립 실행되지 않았습니다. 다른 APK를 선택하세요.');
+  const rotatedPeers=new Set(peerIds.filter(id=>Array.isArray(saved?.rotatedPeers)&&saved.rotatedPeers.includes(id)));
+  const isTurned=id=>id===screenId?rotated:rotatedPeers.has(id);
+  const limitFps=choice(t('刷新率上限','Refresh limit','새로고침 한도'),[15,30,60,90,120].map(n=>[n,n+' Hz']));
+  limitFps.value=String([15,30,60,90,120].includes(saved?.fps)?saved.fps:60);
   function attach(){
     const keys=[screenId,...peerIds];
-    const tiles=changeScreen(keys,rotated,compare.checked);
-    qualityNote.hidden=quality.parentElement.hidden=linked.parentElement.hidden=!peerIds.length;
+    const tiles=changeScreen(keys,isTurned);
+    qualityNote.hidden=quality.parentElement.hidden=comparison.hidden=!peerIds.length;
     for(const [id,p] of panels)if(!keys.includes(id)){p.change.remove();p.note.remove();p.meter.remove();if(p.canvas!==canvas)p.canvas.remove();panels.delete(id)}
     keys.forEach((id,i)=>{
       const tile=tiles[i], box=tile.viewportHost;
@@ -455,9 +657,10 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
         const hint=make(note,'span',waiting);
         const change=button(tile.root.querySelector('.frame-actions'),replaceLabel);
         change.className='apk-switch';change.hidden=true;
+        tile.rotate.before(change);
         const browse=make(note,'input');
-        browse.type='file';browse.accept='.apk';browse.hidden=true;
-        change.onclick=()=>browse.click();
+        browse.type='file';browse.accept=file.accept;browse.hidden=true;
+        change.onclick=()=>{browse.accept=file.accept;browse.click()};
         const retry=button(note,replaceLabel);
         retry.hidden=true;retry.onclick=change.onclick;
         const meter=make(box,'span');meter.className='apk-meter';meter.hidden=true;
@@ -481,15 +684,17 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
       p.failed=!ok;
       p.refreshPeer?.();
     }
+    alignActions();
   }
   async function replace(p,apk){
     const s=session;
     if(!s||s.busy||!apk)return;
-    if(!/\.apk$/i.test(apk.name)||!apk.size||apk.size>512*1024**2){status.textContent=errors.apk;return}
+    const issue=packageProblem([apk]);
+    if(issue){status.textContent=issue;settings.scrollTop=0;return}
     s.busy=true;
     status.textContent=t('正在安装…','Installing…','설치 중…');
     try{
-      const r=await request(s,'replace',apk,p.index);
+      const r=await request(s,'replace',apk,p.index,undefined,{'X-Package-Format':packageType(apk.name)});
       if(!r.ok)throw Error(await r.text());
       const result=await r.json();
       if(s!==session)return;
@@ -499,7 +704,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
       refreshTargets(s,[p.index]);
       status.textContent=s.title;
     }catch(e){
-      if(s===session)status.textContent=e.message==='conflict'?t('同一系统不能同时安装同一应用的两个版本。','Two versions of one app cannot share a system.','같은 앱의 두 버전을 동시에 설치할 수 없습니다.'):errors.install;
+      if(s===session)status.textContent=e.message==='archive'?errors.archive:e.message==='conflict'?t('同一系统不能同时安装同一应用的两个版本。','Two versions of one app cannot share a system.','같은 앱의 두 버전을 동시에 설치할 수 없습니다.'):errors.install;
     }finally{s.busy=false}
   }
   function tick(p){
@@ -625,34 +830,111 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   let preferredAvd=saved?.avd?.replace?.(/^device-preview-api-/, 'pending-');
   system.parentElement.hidden=true;
   system.parentElement.id='apk-version';
-  const reset=button(fields,t('恢复默认','Reset defaults','기본값 복원'));
+  const reset=button(fields,t('重置性能','Reset performance','성능 초기화'));
   // Keep the toolbar in place when either panel expands.
   const screenGroup=make(fields,'section');
+  screenGroup.className='apk-screen-fields';
   const resources=make(fields,'section');
-  make(screenGroup,'h3',t('主屏','Primary display','기본 화면'));
-  screenGroup.append(...[width,height,dpi,limitFps].map(el=>el.parentElement));
+  resources.className='apk-performance';
+
+  const resolution=make(screenGroup,'div');
+  resolution.className='apk-resolution';
+  const resolutionLabel=make(resolution,'span',t('分辨率 (px)','Resolution (px)','해상도 (px)'));
+  resolutionLabel.id='apk-resolution-label';
+  resolution.setAttribute('role','group');
+  resolution.setAttribute('aria-labelledby',resolutionLabel.id);
+  for (const [input,short] of [[width,t('宽','W','너비')],[height,t('高','H','높이')]]){
+    const label=input.parentElement;
+    input.setAttribute('aria-label',label.firstChild.textContent);
+    label.firstChild.textContent=short;
+    resolution.append(label);
+    if(input===width)make(resolution,'span','×').setAttribute('aria-hidden','true');
+  }
+  screenGroup.append(dpi.parentElement,limitFps.parentElement);
+  limitFps.parentElement.firstChild.textContent=t('系统刷新率上限','Refresh limit','시스템 주사율 상한');
+  const rateHelp=make(screenGroup,'small');
+  rateHelp.id='apk-rate-hint';
+  rateHelp.className='sr';
+  rateHelp.textContent=t('刷新率用于安卓系统。要限制投屏帧率，请到「显示」。','This rate applies to Android. Set preview FPS in Display.','Android 주사율입니다. 미리보기 FPS는 화면에서 설정하세요.');
+  limitFps.setAttribute('aria-describedby',rateHelp.id);
+  limitFps.title=rateHelp.textContent;
   const resetScreen=button(screenGroup,t('恢复屏幕默认值','Reset display','화면 초기화'));
   resetScreen.className='apk-reset-screen';
+  resetScreen.title=resetScreen.textContent;
+  resetScreen.setAttribute('aria-label',resetScreen.title);
+  resetScreen.textContent=t('恢复默认','Reset','기본값');
+  const undo=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  undo.setAttribute('viewBox','0 0 24 24');
+  undo.setAttribute('class','glyph');
+  undo.setAttribute('aria-hidden','true');
+  const path=document.createElementNS(undo.namespaceURI,'path');
+  path.setAttribute('d','M4 4v6h6M4 10a8 8 0 1 1 2 8');
+  undo.append(path);
+  resetScreen.prepend(undo);
+
+  const perfHeader=make(resources,'header');
+  make(perfHeader,'span',t('多屏共用模拟器资源','All screens share emulator resources','모든 화면이 에뮬레이터 자원을 공유합니다.'));
+  perfHeader.append(reset);
   const tier=make(resources,'label',t('性能档位','Profile','성능 설정'));
   performanceMode.removeAttribute('aria-label');
   tier.append(performanceMode);
-  resources.append(...[cores,memory,gpu].map(el=>el.parentElement));
+  const vulkanOff=toggle(t('禁用 Vulkan','Disable Vulkan','Vulkan 끄기'),false);
+  vulkanOff.parentElement.className='apk-vulkan';
+  for(const [key,name] of [['swiftshader','SwiftShader'],['lavapipe','Lavapipe'],['swangle','ANGLE + SwiftShader']])gpu.add(new Option(name,key));
+
+  const softwareGroup=document.createElement('optgroup');
+  softwareGroup.label=t('软件渲染 · CPU','Software · CPU','소프트웨어 · CPU');
+  softwareGroup.append(...Array.from(gpu.options).slice(2));
+  gpu.append(softwareGroup);
+  const adapter=choice(t('Vulkan 显卡','Vulkan GPU','Vulkan GPU'),[['',t('系统选择','System default','시스템 기본값')]]);
+  adapter.parentElement.className='apk-adapter';
+
+  let checkedGpu=false,lookingUp=false;
+  const adapterState=make(resources,'small');
+  adapterState.id='apk-adapter-state';
+  adapterState.setAttribute('role','status');
+  gpu.parentElement.className='apk-gpu';
+  async function loadAdapters(){
+    if(checkedGpu||gpu.value!=='host'||vulkanOff.checked||session)return;
+    checkedGpu=lookingUp=true;explainGpu();
+    try{
+      const response=await request({id:crypto.randomUUID(),abort:new AbortController()},'adapters');
+      if(!response.ok)throw Error();
+      for(const name of await response.json())adapter.add(new Option(name,name));
+    }catch{checkedGpu=false}finally{lookingUp=false;explainGpu();if(!fields.hidden&&!resources.hidden)revealOptions(perfButton,fields)}
+  }
+  resources.append(...[cores,memory,gpu,adapter,vulkanOff].map(el=>el.parentElement));
+
+  resources.insertBefore(adapterState,vulkanOff.parentElement);
   const scope=make(fields,'div');
   scope.className='apk-scope';
   const renderNote=make(scope,'span');
   function explainGpu(){
     const hints={
-      auto:t('自动选择渲染方式。多屏共用一套电脑资源。','Chooses rendering automatically. Screens share host resources.','자동으로 렌더링 방식을 선택하며 PC 자원을 공유합니다.'),
+      auto:t('自动模式根据电脑配置选择渲染方式。','Chooses the renderer for this computer.','PC 환경에 따라 렌더러를 선택합니다.'),
       host:t('使用电脑显卡。若出现黑屏或花屏，请停止后改选软件兼容。','Uses the host GPU. If the screen is blank or distorted, stop and switch to Software.','PC GPU를 사용합니다. 화면이 깨지면 중지 후 소프트웨어로 전환하세요.'),
       software:t('使用 CPU 渲染以改善兼容性，可能增加处理器负担。','Uses the CPU for compatibility and may increase CPU load.','호환성을 위해 CPU를 사용하며 부하가 늘 수 있습니다.')
     };
-    renderNote.textContent=hints[gpu.value];
+    hints.swiftshader=t('使用 CPU 模拟 OpenGL ES 和 Vulkan。','CPU rendering for GLES and Vulkan.','CPU로 GLES와 Vulkan을 렌더링합니다.');
+    hints.lavapipe=t('使用 Mesa 软件 Vulkan。OpenGL ES 由模拟器选择。','Mesa Vulkan on CPU. The emulator chooses GLES.','Mesa 소프트웨어 Vulkan을 사용합니다. GLES는 자동으로 선택합니다.');
+
+    hints.swangle=t('请求 ANGLE 和 SwiftShader，实际渲染器取决于模拟器。','Requests ANGLE and SwiftShader. The emulator selects the available backend.','ANGLE과 SwiftShader를 요청합니다. 실제 렌더러는 에뮬레이터에 따라 다릅니다.');
+    adapterState.hidden=gpu.value!=='host'||vulkanOff.checked||adapter.length>1;
+    adapterState.textContent=adapterState.hidden?'':lookingUp?t('正在检测显卡…','Detecting GPUs…','그래픽 카드 확인 중…'):
+      t('没有可单独选择的显卡，由系统分配。','No individual GPU available. Using system selection.','선택 가능한 그래픽 카드가 없어 시스템에서 지정합니다.');
+    adapter.parentElement.hidden=gpu.value!=='host'||vulkanOff.checked||adapter.length<2;
+    if(adapter.parentElement.hidden){adapter.value='';adapter.title=''}
+    if(!adapter.parentElement.hidden)hints.host=t('选卡仅影响本次 Vulkan 偏好，可在「开发」中核对。','Vulkan preference for this launch. Check devices in Dev.','이번 실행의 Vulkan 설정입니다. 개발에서 확인하세요.');
+    renderNote.textContent=hints[gpu.value]+(vulkanOff.checked?t(' 仅本次启动禁用 Vulkan。依赖它的应用可能无法运行。',' Vulkan is disabled for this launch. Apps requiring it may fail.',' 이번 실행에서 Vulkan이 꺼집니다. 필요한 앱은 실행되지 않을 수 있습니다.'):'');
   }
+
+  adapter.onchange=()=>{adapter.title=adapter.selectedOptions[0]?.textContent||''};
+  vulkanOff.onchange=()=>{explainGpu();void loadAdapters()};
   const qualityNote=make(pictureGroup,'small');
   qualityNote.textContent=t('自动模式在画面静止后恢复清晰度。节省资源限制投屏长边至 768 像素，不改变安卓布局。','Auto restores detail when still. Economy caps the long edge at 768 px without changing Android layout.','자동은 정지 시 화질을 복원합니다. 절약은 Android 레이아웃을 유지하며 긴 변을 768px로 제한합니다.');
-  scope.append(reset);
+  scope.setAttribute('role','status');
   fields.addEventListener('keydown',e=>{
-    if(e.key==='Escape'){e.stopPropagation();expand(false);(resources.hidden?more:perfButton).focus()}
+    if(e.key==='Escape'){e.stopPropagation();expand(false);settings.scrollTop=0;(resources.hidden?more:perfButton).focus()}
   });
   const summary=make(settings,'div');
   summary.id='apk-summary';
@@ -661,27 +943,27 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   toolbar.id='apk-toolbar';
   const comparison=make(toolbar,'div');
   comparison.className='apk-comparison';
-  comparison.append(compare.parentElement,linked.parentElement);
+  comparison.append(linked.parentElement);
   const display=make(toolbar,'div');
   display.className='apk-display';
-  display.append(system.parentElement,swap);
+  display.append(system.parentElement);
   const panelsMenu=make(toolbar,'div');
   panelsMenu.className='apk-actions';
   panelsMenu.append(more,perfButton,...viewButtons);
   for(const [trigger,short] of [[more,t('主屏','Screen','주 화면')],[perfButton,t('性能','CPU/GPU','성능')],[viewButtons[2],t('窗口','Window','창')]]){
     trigger.title=trigger.textContent;
     trigger.setAttribute('aria-label',trigger.title);
-    const full=make(trigger,'span',trigger.textContent);
-    const brief=make(trigger,'span',short);
-    trigger.replaceChildren(full,brief);
+    trigger.textContent=short;
   }
   toolbar.append(pause.parentElement);
-  // In a wrapped toolbar, keep the comparison switches next to the catalog.
+  // In a wrapped toolbar, keep the sync switch next to the catalog.
   const compact=matchMedia('(max-width:1120px)');
   function placeSwitches(){
     const focus=document.activeElement;
-    if(compact.matches)toolbar.insertBefore(comparison,pause.parentElement);
+    if(compact.matches)toolbar.insertBefore(comparison,panelsMenu);
     else toolbar.prepend(comparison);
+    if(compact.matches)toolbar.insertBefore(pause.parentElement,panelsMenu);
+    else toolbar.append(pause.parentElement);
     if(comparison.contains(focus))focus.focus({preventScroll:true});
   }
   compact.addEventListener('change',placeSwitches);
@@ -741,7 +1023,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     }
     invalid.textContent='';
     options=o;
-    explainGpu();
+    explainGpu();void loadAdapters();
     const native=screens.get(screenId);
     const turn=(p.width>p.height)!==(native.width>native.height);
     if(force||turn!==rotated){
@@ -749,16 +1031,16 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
       attach();
     }
     const changed=p.width!==(turn?native.height:native.width)||p.height!==(turn?native.width:native.height)||p.dpi!==native.dpi;
-    const tuned=changed||limitFps.value!=='60';
-    dimensions.textContent=(tuned?t('自定义 · ','Custom · ','사용자 지정 · '):'')+p.width+' × '+p.height+' px · '+p.dpi+' dpi'+(changed?' · '+p.dpWidth+' × '+p.dpHeight+' dp':'');
-    try{localStorage.setItem('device-preview.android.v1',JSON.stringify({screen:screenId,mode:mode(),pause:pause.checked,options:o,multiSelect:compare.checked,linked:linked.checked,peers:peerIds,showRate:showRate.checked,askStop:askStop.checked,style:style.value,fixed:fixed.checked,follow:follow.checked,rememberLayout:keep.checked,maxRate:+maxRate.value,audio:sound.checked,quality:quality.value,autoMute:autoMute.checked,idleRate:+idleRate.value,avd:system.value,fps:+limitFps.value}))}catch{}
+    dimensions.textContent=(changed?t('自定义 · ','Custom · ','사용자 지정 · '):'')+p.width+' × '+p.height+' px · '+p.dpi+' dpi'+(limitFps.value==='60'?'':' · '+limitFps.value+' Hz')+(changed?' · '+p.dpWidth+' × '+p.dpHeight+' dp':'');
+    try{localStorage.setItem('device-preview.android.v1',JSON.stringify({screen:screenId,mode:mode(),pause:pause.checked,options:o,linked:linked.checked,peers:peerIds,rotatedPeers:[...rotatedPeers],showRate:showRate.checked,askStop:askStop.checked,style:style.value,fixed:fixed.checked,follow:follow.checked,rememberLayout:keep.checked,maxRate:+maxRate.value,audio:sound.checked,quality:quality.value,autoMute:autoMute.checked,idleRate:+idleRate.value,avd:system.value,fps:+limitFps.value}))}catch{}
     return true;
   }
   function lockSettings(lock){
     lockCatalog(lock);
-    for(const el of [compare,sound,limitFps,system,performanceMode,swap,more,perfButton,resetScreen,width,height,dpi,cores,memory,gpu,reset])el.disabled=lock;
-    if(lock)expand(false);
+    for(const el of [sound,limitFps,system,performanceMode,resetScreen,width,height,dpi,cores,memory,gpu,adapter,vulkanOff,reset])el.disabled=lock;
+    if(lock){expand(false);viewOpen(false)}
     locked.hidden=!lock;
+    reset.hidden=resetScreen.hidden=lock;
     controls.hidden=true;
   }
   function selectScreen(id,editing=false){
@@ -767,23 +1049,21 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
       if(id===screenId)restorePreset();
       return updateSettings(true);
     }
-    if(compare.checked){
-      if(id===screenId){
-        if(!peerIds.length)return false;
-        id=peerIds.shift();
-      }else{
-        const index=peerIds.indexOf(id);
-        if(index!==-1)peerIds.splice(index,1);
-        else if(peerIds.length>=3){warnLimit();return false}
-        else peerIds.push(id);
-        return updateSettings(true);
-      }
-    }else if(id===screenId)return false;
+    if(id===screenId){
+      if(!peerIds.length)return false;
+      id=peerIds.shift();
+    }else{
+      const index=peerIds.indexOf(id);
+      if(index!==-1){peerIds.splice(index,1);rotatedPeers.delete(id)}
+      else if(peerIds.length>=3){warnLimit();return false}
+      else peerIds.push(id);
+      return updateSettings(true);
+    }
     screenId=id;
     restorePreset();
+    if(rotatedPeers.delete(id))swapDimensions();
     return updateSettings(true);
   }
-  compare.onchange=()=>{if(!compare.checked)peerIds.length=0;updateSettings(true)};
   for(const el of [linked,limitFps,askStop])el.onchange=()=>updateSettings();
   for(const el of [keep,follow,fixed,style,maxRate,idleRate,showRate,quality])el.onchange=()=>{
     viewSettings();updateSettings();
@@ -794,11 +1074,18 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     if(performanceMode.value==='custom'){cores.focus()}
     else {useHardware({...performanceModes.get(mode()),gpu:gpu.value});updateSettings()}
   };
-  swap.onclick=()=>{
+  function swapDimensions(){
     [width.value,height.value]=[height.value,width.value];
-    updateSettings();
-  };
-  for(const el of [width,height,dpi,gpu]) el.onchange=()=>updateSettings();
+  }
+  function rotateScreen(id){
+    if(session||stopping||!panels.has(id))return;
+    if(!options){updateSettings();return}
+    if(id===screenId)swapDimensions();
+    else if(!rotatedPeers.delete(id))rotatedPeers.add(id);
+    updateSettings(true);
+  }
+  for(const el of [width,height,dpi])el.onchange=()=>updateSettings();
+  gpu.onchange=()=>{updateSettings();revealOptions(perfButton,fields)};
   for(const el of [cores,memory])el.onchange=()=>{performanceMode.value='custom';updateSettings()};
   function restorePreset(){
     limitFps.value='60';
@@ -806,6 +1093,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   }
   resetScreen.onclick=()=>{restorePreset();updateSettings()};
   reset.onclick=()=>{
+    vulkanOff.checked=false;adapter.value='';adapter.title='';
     performanceMode.value='light';
     useHardware(androidProfile(screenId));updateSettings();
   };
@@ -823,7 +1111,13 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     audioVisibility();
     if(background()||slowRate()||s.slow)s.media?.abort();
     s.slow=slowRate();
-    if(!background())s.wake?.();
+    clearTimeout(s.release);
+    if(background())s.release=setTimeout(()=>{
+      if(session!==s||!background())return;
+      canvas.width=canvas.height=1;
+      const p=panels.get(screenId);p.count=p.stamp=0;
+    },15000);
+    else s.wake?.();
     for(const p of panels.values())p.refreshPeer?.();
 
   }
@@ -833,10 +1127,10 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   function request(s,path,body,slot=0,signal,extra) {
     const peer=path==='peer',settled=path==='settled';
     if(peer||settled)path='still';
-    return fetch('/android/'+path,{method:'POST',body,headers:{...extra,'X-Preview':'apk','X-Visible':document.hidden?'0':'1','X-Session':s.id,'X-Slot':String(slot),...(settled?{'X-Settled':'1'}:{}),'X-Link':linked.checked?'1':'0',...(path==='start'?{'X-Screen':screenId,'X-Performance':mode(),'X-Options':JSON.stringify({...options,peers:peerIds,customPeers:Object.fromEntries(peerIds.filter(k=>k.startsWith('custom')).map(k=>{
+    return fetch('/android/'+path,{method:'POST',body,headers:{...extra,'X-Preview':'apk','X-Visible':document.hidden?'0':'1','X-Session':s.id,'X-Slot':String(slot),...(settled?{'X-Settled':'1'}:{}),'X-Link':linked.checked?'1':'0',...(path==='start'?{'X-Screen':screenId,'X-Performance':mode(),'X-Options':JSON.stringify({...options,peers:peerIds,rotatedPeers:[...rotatedPeers],customPeers:Object.fromEntries(peerIds.filter(k=>k.startsWith('custom')).map(k=>{
         const {width,height,dpi}=screens.get(k);
         return [k,{width,height,dpi}];
-      })),fps:+limitFps.value,avd:system.value,audio:sound.checked})}:{})},
+      })),fps:+limitFps.value,avd:system.value,adapter:adapter.value,keepActive:keepActive.checked,vulkanOff:vulkanOff.checked,adbRoot:elevated.checked,testNumber:phone.value.trim(),bridge:bridge.checked,audio:sound.checked})}:{})},
       signal:signal??(path==='stop'?undefined:(!peer&&(path==='video'||path==='still')?s.media.signal:s.abort.signal)),keepalive:path==='stop'});
   }
   const versionNames={29:'10',30:'11',31:'12',32:'12L',33:'13',34:'14',35:'15',36:'16',37:'17'};
@@ -851,6 +1145,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   const detect=button(guide,t('重新检测','Check again','다시 확인'));
   let available=[],installed=[],checking=false,failed=false;
   function showVersion(){
+    devState();
     const option=system.selectedOptions[0];
     const missing=option?.dataset.api;
     guide.hidden=!missing;
@@ -875,7 +1170,22 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
       failed=!r.ok;
       ready=r.ok?engine+' · ADB':errors.setup;
       if(status.textContent===previous||status.textContent===idle)status.textContent=ready;
-      if(engine==='MuMu')return;
+      viewButtons[3].hidden=vulkanOff.parentElement.hidden=engine.includes('MuMu');
+      if(engine.includes('MuMu'))return;
+      archives=r.headers.get('X-Package-Archives')==='1';
+      pick.title=archives?'APK / APKS / XAPK · ≤ 512 MiB':'APK · ≤ 512 MiB';
+      if(archives){
+        file.accept='.apk,.apks,.xapk';
+        for(const browse of document.querySelectorAll('input[accept=".apk"]'))browse.accept=file.accept;
+
+        dragHint.textContent=t('或拖放到画布','or drop on the canvas','또는 캔버스에 놓기');
+        make(dragHint,'small','APK · APKS · XAPK');
+        shortPick.textContent=t('安装','Add','설치');
+        drop.lastChild.textContent=t('仅本机安装 · 最大 512 MiB','Local only · up to 512 MiB','로컬 설치 · 최대 512MiB');
+        pick.firstChild.textContent=t('选择安装包','Choose package','설치 파일 선택');
+        pick.setAttribute('aria-label',pick.firstChild.textContent);
+      }
+      hasBridge=r.headers.get('X-Bridge-Ready')==='1';
       available=JSON.parse(r.headers.get('X-Preview-Images')||'[]');
       installed=JSON.parse(r.headers.get('X-Installed-Apis')||'[]');
       system.replaceChildren();
@@ -906,7 +1216,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   }
   fields.before(guide);
   detect.onclick=detectVersions;
-  system.onchange=()=>{preferredAvd=system.value;showVersion();updateSettings()};
+  system.onchange=()=>{elevated.checked=bridge.checked=false;preferredAvd=system.value;showVersion();updateSettings()};
   detectVersions();
   async function end(message) {
     if(stopping)return;
@@ -915,7 +1225,15 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     const s=session;
     session=null;
     if(s){
-      closeMic(s);s.speaker?.abort();void s.context?.close().catch(()=>{});
+      keepActive.checked=elevated.checked=bridge.checked=vulkanOff.checked=false;adapter.value='';adapter.title='';explainGpu();phone.value='';checkPhone();report.textContent='';
+      for(const el of [send,files,inspect])el.disabled=false;
+      closeMic(s);s.speaker?.abort();
+      if(s.player){
+        s.player.pause();
+        for(const track of s.player.srcObject?.getTracks()??[])track.stop();
+        s.player.srcObject=null;
+      }
+      void s.context?.close().catch(()=>{});
     }
     audioNote.textContent='';soundUI();
     for(const p of panels.values()){
@@ -924,6 +1242,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
       p.change.hidden=true;p.change.title='';p.name='';
       p.note.hidden=!p.index;p.hint.textContent=waiting;p.retry.hidden=true;
     }
+    alignActions();
     canvas.hidden=true;
     drop.hidden=false;
     stop.hidden=true;
@@ -932,11 +1251,12 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
       s.abort.abort();
       s.media?.abort();
       s.wake?.();
-      clearInterval(s.meterTimer);clearInterval(s.timer);clearTimeout(s.catchup);
+      clearInterval(s.meterTimer);clearInterval(s.timer);clearTimeout(s.catchup);clearTimeout(s.release);
       status.textContent=t('正在停止…','Stopping…','중지 중…');
       const result=await request(s,'stop').catch(()=>null);
       if(!result||(!result.ok&&result.status!==404))message=errors.shutdown;
     }
+    settings.scrollTop=0;
     status.textContent=message || ready;
     status.classList.toggle('error',Boolean(message));
     showVersion();
@@ -948,44 +1268,106 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
   stop.onclick=()=>{if(canStop())void end()};
   byId('web-mode').onclick=async()=>{if(!canStop())return;await end();location.assign(mainPreviewUrl())};
   addEventListener('pagehide',()=>{if(session) void end()});
-  pick.onclick=()=>file.click();
+  // A desktop file association only stages a file. Installation needs a separate click.
+  const pending=make(settings,'div');pending.id='apk-pending';pending.hidden=true;
+  summary.after(pending);
+  let pendingFile=null;
+  function clearPending(){
+    if(!pendingFile)return;
+    pendingFile=null;
+    pending.replaceChildren();pending.hidden=true;drop.hidden=false;
+  }
+  const launchQueue=window.launchQueue;
+  if(launchQueue?.setConsumer)launchQueue.setConsumer(params=>{
+    if(!params.files?.length)return;
+    if(session||stopping||pendingFile||params.files.length!==1||!/[.](apk|xapk|apks)$/i.test(params.files[0].name)){
+      status.textContent=t('请结束当前操作后单独打开一个安装包。','Finish the current action and open one package.','현재 작업을 마친 뒤 설치 파일 한 개만 여세요.');
+      return;
+    }
+    const handle=pendingFile=params.files[0];
+    pending.hidden=false;drop.hidden=true;settings.scrollTop=0;
+    const name=make(pending,'strong',handle.name);
+    name.dir='auto';
+    make(pending,'small',t('请确认来源可信，仅安装到测试模拟器。','Only open trusted files. Installs on the test emulator.','테스트 에뮬레이터에만 설치됩니다. 신뢰하는 파일만 여세요.'));
+    const install=button(pending,t('安装并预览','Install & preview','설치 후 미리보기'));
+    install.className='primary';
+    const cancel=button(pending,t('取消','Cancel','취소'));
+    cancel.onclick=()=>{clearPending();pick.focus()};
+    install.onclick=async()=>{
+      if(pick.disabled){if(!guide.hidden)detect.focus();return}
+      install.disabled=true;
+      try{
+        const apk=await handle.getFile();
+        if(handle!==pendingFile||session||stopping)return;
+        if(!validateLaunch())return;
+        clearPending();
+        await start([apk]);
+      }catch{
+        if(pendingFile===handle)clearPending();
+        if(!session)status.textContent=unreadable;
+      }finally{install.disabled=pick.disabled}
+    };
+    const observer=new MutationObserver(()=>{
+      if(pendingFile!==handle){observer.disconnect();return}
+      install.disabled=pick.disabled;
+    });
+    install.disabled=pick.disabled;
+    observer.observe(pick,{attributes:true,attributeFilter:['disabled']});
+    observer.observe(pending,{childList:true});
+  });
+
+  function validateLaunch(){
+    if(!updateSettings()){
+      revealOptions(more,fields);
+      (fields.querySelector('input[aria-invalid=true]')||width).focus();
+      return false;
+    }
+    if(checkPhone())return true;
+    viewOpen(viewButtons[3]);
+    revealOptions(viewButtons[3],viewPanel);
+    phone.focus();
+    phoneError.scrollIntoView({block:'nearest'});
+    return false;
+  }
+  pick.onclick=()=>{if(validateLaunch())file.click()};
   file.onchange=()=>{void start([...file.files]);file.value=''};
   document.addEventListener('dragover',e=>{
     if(e.dataTransfer.types.includes('Files')) {
       e.preventDefault();
-      if(!session) stage.classList.add('drop-active');
+      if(!session&&!pendingFile&&!pick.disabled) stage.classList.add('drop-active');
     }
   });
   document.addEventListener('dragleave',e=>{if(!e.relatedTarget)stage.classList.remove('drop-active')});
   document.addEventListener('drop',e=>{
     e.preventDefault();
     stage.classList.remove('drop-active');
-    if(e.dataTransfer.files.length)void start([...e.dataTransfer.files]);
+    if(e.dataTransfer.files.length&&!pendingFile)void start([...e.dataTransfer.files]);
   });
   async function start(files) {
     if(session)return;
     if(pick.disabled){if(!guide.hidden)detect.focus();return}
-    if(!updateSettings()){
-      (fields.querySelector('input:invalid')||width).focus();
-      return;
-    }
+
+    const issue=packageProblem(files);
+    if(issue)return end(issue);
+    if(!validateLaunch())return;
     const apk=files[0];
-    if(files.length!==1 || !/\.apk$/i.test(apk.name) || !apk.size || apk.size>512*1024**2) return end(errors.apk);
-    const signature=new Uint8Array(await apk.slice(0,4).arrayBuffer());
-    if(session||stopping||pick.disabled||!updateSettings())return;
-    if(signature.join()!=='80,75,3,4')return end(errors.apk);
+    let signature;
+    try{signature=new Uint8Array(await apk.slice(0,4).arrayBuffer())}
+    catch{if(!session&&!stopping)return end(unreadable);return}
+    if(session||stopping||pick.disabled||!validateLaunch())return;
+    if(signature.join()!=='80,75,3,4')return end(damaged);
     if(!window.isSecureContext)return end(errors.setup);
     const s=session={id:crypto.randomUUID(),abort:new AbortController()};
     if(sound.checked)void openAudio(s).catch(()=>{
       if(s===session){s.muted=true;soundUI();audioNote.textContent=audioError}
     });
-    lockSettings(true);
+    lockSettings(true);devState();soundUI();
     pick.disabled=true;
     stop.hidden=false;
     settings.scrollTop=0;
     status.classList.remove('error');
-    status.textContent=t('正在检查 APK…','Checking APK…','APK 확인 중…');
-    const phases={boot:t('正在启动模拟器…','Starting emulator…','에뮬레이터 시작 중…'),install:t('正在安装…','Installing…','설치 중…'),launch:t('正在启动应用…','Launching…','앱 시작 중…')};
+    status.textContent=t('正在检查安装包…','Checking package…','설치 파일 확인 중…');
+    const phases={debug:t('正在核对调试权限…','Checking debugging privileges…','디버그 권한 확인 중…'),boot:t('正在启动模拟器…','Starting emulator…','에뮬레이터 시작 중…'),install:t('正在安装…','Installing…','설치 중…'),launch:t('正在启动应用…','Launching…','앱 시작 중…')};
     s.timer=setInterval(async()=>{
       try {
         const pulse=await request(s,'pulse');
@@ -1003,7 +1385,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
       } catch {}
     },3000);
     try {
-      const response=await request(s,'start',apk);
+      const response=await request(s,'start',apk,0,undefined,{'X-Package-Format':packageType(apk.name)});
       if(!response.ok) throw Error(await response.text());
       const raw=await response.text();
       if(s!==session)return;
@@ -1024,7 +1406,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
       s.meterTimer=setInterval(refreshMeters,1000);
       let last=0;
       const draw=(image,stillFrame=false)=>{
-        if(s!==session)return;
+        if(s!==session||background())return;
         const w=image.displayWidth||image.width,h=image.displayHeight||image.height;
         // screenrecord keeps the orientation it had at startup. Only guest
         // dimensions and native stills may switch orientation, never old video.
@@ -1040,7 +1422,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
           drop.hidden=true;
           controls.hidden=false;
           status.textContent=s.title=engine+' · '+apk.name;
-          soundUI();audioVisibility();
+          devState();soundUI();audioVisibility();
         }
         tick(panels.get(screenId));
         last=Date.now();
@@ -1183,7 +1565,7 @@ export function mountAndroid(host, stage, saved, changeScreen, lockCatalog, acti
     };
   }
   bindInput(canvas);
-  return selectScreen;
+  return {selectScreen,rotateScreen};
 }
 
 // Each packet holds one Annex B access unit. A new decoder starts on each recording.

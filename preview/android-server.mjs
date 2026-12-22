@@ -1,3 +1,5 @@
+import {hostAdapters,selectedAdapter,allowBackground,packageParts,samePackage} from './android-compat.mjs';
+import {devOptions,configuredTap,prepareDebug,devAction} from './android-dev.mjs';
 import {connect} from 'node:http2';
 import {createServer} from 'node:net';
 import {createHash} from 'node:crypto';
@@ -11,7 +13,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {createWriteStream,existsSync} from 'node:fs';
 import {mkdtemp,rm,readdir,readFile} from 'node:fs/promises';
 import {pipeline} from 'node:stream/promises';
-import {androidProfile,googleArguments,touchPixels,isPreviewAvd} from './android-profiles.mjs';
+import {androidProfile,peerProfiles,googleArguments,touchPixels,isPreviewAvd} from './android-profiles.mjs';
 import {packets} from './annex.mjs';
 
 const run=promisify(execFile);
@@ -71,9 +73,9 @@ async function tools(inspect=false){
     if(api<29||!api||name!=='device-preview'&&name!=='device-preview-api-'+api)continue;
     const cfg=await readFile(join(avd,name+'.avd','config.ini'),'utf8').catch(()=>'');
     const spec=cfg.match(/^image.sysdir.1\s*=\s*(.+)/m)?.[1].trim();
-    if(spec&&spec.replaceAll('\\','/').includes('/android-'+api+'/')&&existsSync(join(sdk,spec,'system.img')))images.push({name,api});
+    if(spec&&spec.replaceAll('\\','/').includes('/android-'+api+'/')&&existsSync(join(sdk,spec,'system.img')))images.push({name,api,aosp:spec.replaceAll('\\','/').includes('/default/')&&!/^PlayStore\.enabled\s*=\s*yes/im.test(cfg)});
   }
-  return {adb,emulator,aapt,images,installed:inspect?await installedApis(sdk):undefined,env:{...process.env,ANDROID_AVD_HOME:avd,ANDROID_HOME:sdk,ANDROID_SDK_ROOT:sdk}};
+  return {adb,emulator,aapt,images,tap:configuredTap(config.bridgedTap),installed:inspect?await installedApis(sdk):undefined,env:{...process.env,ANDROID_AVD_HOME:avd,ANDROID_HOME:sdk,ANDROID_SDK_ROOT:sdk}};
 }
 function guard(s){
   if(s!==current||s.closing)throw Error('closed');
@@ -134,11 +136,22 @@ function samples(message){
   }
   return Buffer.alloc(0);
 }
+// AudioFormat.samplingRate is a protobuf varint. Both paths must match Web Audio.
+function varint(n){
+  const bytes=[];
+  while(n>=128){bytes.push((n&127)|128);n>>>=7}
+  return [...bytes,n];
+}
+const rate=varint(48000);
+export const speakerFormat=Buffer.from([8,...rate,16,1,24,1]); // stereo S16
+const micFormat=[8,...rate,24,1,32,1]; // mono S16, real-time delivery
+const micBytes=1920*2;
+export const micHeader=Buffer.from([10,micFormat.length,...micFormat,26,...varint(micBytes)]);
 async function streamAudio(s,res){
   if(s.output)return res.writeHead(409).end();
   const stream=s.output=controllerRpc(await controllerConnection(s),'streamAudio');
   res.on('close',()=>stream.close());
-  stream.end(packet(Buffer.from([8,192,187,1,16,1,24,1]))); // stereo S16 48 kHz
+  stream.end(packet(speakerFormat));
   let bytes=Buffer.alloc(0);
   try{
     res.writeHead(200,{'Content-Type':'application/octet-stream'});res.flushHeaders();
@@ -149,23 +162,33 @@ async function streamAudio(s,res){
         if(bytes[0]||size>131072)throw Error('audio');
         if(bytes.length<5+size)break;
         const pcm=samples(bytes.subarray(5,5+size));
+        if(res.destroyed||res.writableEnded)return;
         if(!res.write(pcm))await once(res,'drain',{signal:AbortSignal.timeout(1500)});
         bytes=bytes.subarray(5+size);
       }
     }
-  }finally{stream.close();s.output=null;res.end()}
+  }catch(error){
+    // Cancellation, a stalled consumer or a controller error can occur
+    // after HTTP 200. End this response without sending a second header.
+    if(!res.headersSent&&!res.destroyed)throw error;
+    if(!res.destroyed)res.destroy();
+  }finally{stream.close();s.output=null;if(!res.destroyed)res.end()}
 }
 function stopInput(s){
   clearTimeout(s.micIdle);
-  s.input?.end();
+  if(s.input&&!s.input.closed&&!s.input.destroyed){
+    // Give the client-streaming RPC a chance to finish before disconnecting.
+    s.finishingInput=once(s.input,'close').catch(()=>{});
+    s.input.end();
+  }
   s.input=null;
 }
 async function micPacket(s,req,res){
-  if(!s.audio||Number(req.headers['content-length'])!==3840)return res.writeHead(400).end();
+  if(!s.audio||Number(req.headers['content-length'])!==micBytes)return res.writeHead(400).end();
   const chunks=[];
   for await(const buf of req)chunks.push(buf);
   const data=Buffer.concat(chunks);
-  if(data.length!==3840)return res.writeHead(400).end();
+  if(data.length!==micBytes)return res.writeHead(400).end();
   guard(s);
   if(!s.input){
     const channel=await controllerConnection(s);
@@ -180,7 +203,7 @@ async function micPacket(s,req,res){
     return res.writeHead(503).end();
   }
   // 40 ms, mono S16 48 kHz. Drop instead of growing a stale microphone queue.
-  const frame=Buffer.concat([Buffer.from([10,8,8,192,187,1,24,1,32,1,26,128,30]),data]);
+  const frame=Buffer.concat([micHeader,data]);
   if(!s.input.writableNeedDrain)s.input.write(packet(frame));
   clearTimeout(s.micIdle);
   s.micIdle=setTimeout(()=>stopInput(s),1500);
@@ -238,10 +261,13 @@ async function launchEmulator(s,gpu){
   const avd=s.avd||'device-preview';
   if(!s.images.some(x=>x.name===avd))throw Error('profile');
   args[1]=avd;
+  if(s.dev.phone)args.push('-phone-number',s.dev.phone);
+  if(s.dev.tap)args.push('-net-tap',s.dev.tap);
   if(s.profile.fps!==60)args.push('-vsync-rate',String(s.profile.fps));
   if(s.views.length>1){
     args[args.indexOf('-QuickbootFileBacked')]= '-QuickbootFileBacked,MultiDisplay';
   }
+  if(s.requested.vulkanOff)args[args.indexOf('-feature')+1]+=',-Vulkan';
   if(s.audio||s.views.length>1){
     const probe=createServer();
     probe.listen(0,'127.0.0.1');
@@ -412,6 +438,16 @@ async function launchOn(s,view,app,fresh=true){
   Object.assign(view,app);
 }
 async function checkTasks(s){
+  // Let newly placed tasks finish resuming before marking a display incompatible.
+  let valid=await readTasks(s);
+  for(const ms of [150,350]){
+    if(valid.every(Boolean))break;
+    await delay(ms,undefined,{signal:s.cancel.signal});
+    valid=await readTasks(s);
+  }
+  return valid;
+}
+async function readTasks(s){
   const tasks=await currentTasks(s), seen=new Set();
   return s.views.map(v=>{
     const task=tasks.get(v.id);
@@ -423,9 +459,9 @@ async function checkTasks(s){
 // ImageFormat uses PNG by default. Ask for the visible pixel footprint only.
 // Android layout, pointer coordinates and user-requested screenshots stay native.
 async function previewPng(s,v,edge){
-  const {width,height}=v.profile;
+  const {width,height}=v.size??v.profile;
   const main=s.views[0].size??s.profile;
-  if(v.size&&(v.size.width!==width||v.size.height!==height))throw Error('rotation');
+  if(width!==v.profile.width||height!==v.profile.height)throw Error('rotation');
   const scale=Math.min(1,edge/Math.max(width,height));
   const w=Math.round(width*scale),h=Math.round(height*scale);
   // Some emulator versions fit the requested display into the main display's
@@ -510,8 +546,9 @@ async function replaceApp(s,v,req){
     const same=s.apps.get(app.pkg);
     if(same && same.digest!==app.digest)throw Error('conflict');
     if(!same){
-      await install(s,file);
+      await install(s,app);
       s.apps.set(app.pkg,app);
+      await allowBackground(s,app,adb);
     }
     await launchOn(s,v,app);
     return {pkg:app.pkg,valid:await checkTasks(s)};
@@ -523,21 +560,39 @@ async function replaceApp(s,v,req){
 async function readApk(s,req,file){
   guard(s);
   await pipeline(req,createWriteStream(file,{flags:'wx',mode:0o600}),{signal:s.cancel.signal});
-  const {stdout}=await run(s.aapt,['dump','badging',file],{...options,signal:s.cancel.signal});
-  const pkg=stdout.match(/^package: name='([\w.]+)'/m)?.[1];
-  const activity=stdout.match(/^launchable-activity: name='([\w.$]+)'/m)?.[1];
-  if(!pkg||!activity)throw Error('apk');
-  const hash=createHash('sha256');
-  if(s.views.length>1)await pipeline(createReadStream(file),hash,{signal:s.cancel.signal});
-  return {pkg,component:"'"+pkg+'/'+activity+"'",digest:hash.digest('hex')};
+  const parts=await packageParts(s,file,req.headers['x-package-format']);
+  const components=[];
+  for(const path of parts){
+    const {stdout}=await run(s.aapt,['dump','badging',path],{...options,signal:s.cancel.signal});
+    const line=stdout.match(/^package: .+$/m)?.[0]||'';
+    const pkg=line.match(/\bname='([\w.]+)'/)?.[1];
+    const split=line.match(/\bsplit='([^']+)'/)?.[1]||'';
+    const version=line.match(/\bversionCode='(\d+)'/)?.[1];
+    const activity=stdout.match(/^launchable-activity: name='([\w.$]+)'/m)?.[1];
+    components.push({pkg,split,version,activity,path});
+  }
+  const app=samePackage(components);
+  if(s.views.length>1){
+    const hash=createHash('sha256');
+    await pipeline(createReadStream(file),hash,{signal:s.cancel.signal});
+    app.digest=hash.digest('hex');
+  }
+  return app;
 }
-async function install(s,file){
-  const installed=await adb(s,['install','-r','--user','0',file],{timeout:120000});
+async function install(s,app){
+  const method=app.parts.length===1?'install':'install-multiple';
+  const installed=await adb(s,[method,'-r','--user','0',...app.parts],{timeout:120000});
   if(!installed.includes('Success'))throw Error('install');
+  delete app.parts;
 }
 
 async function start(s,req){
   Object.assign(s,await tools());
+  const image=s.images?.find(x=>x.name===s.avd);
+  s.dev=devOptions(s.requested,{aosp:image?.aosp,tap:s.tap});
+  s.adapter=selectedAdapter(s.profile,s.requested,s.requested.adapter?await hostAdapters():[]);
+  if(s.adapter)s.env={...s.env,ANDROID_EMU_VK_SELECT_GPU:s.adapter};
+  if(s.mumu&&(s.dev.phone||s.dev.root||s.dev.tap||s.requested.keepActive))throw Error('profile');
   guard(s);
   const dir=await mkdtemp(join(tmpdir(),'device-preview-'));
   const file=join(dir,'input.apk');
@@ -551,7 +606,11 @@ async function start(s,req){
     if(s.mumu && s.profile.gpu!=='auto')throw Error('profile');
     s.phase='boot';
     if(s.mumu) await (await import('./mumu.mjs')).startMuMu(s,adb,guard);
-    else await boot(s);
+    else {
+      await boot(s);
+      s.phase='debug';
+      await prepareDebug(s,adb);
+    }
     s.phase='profile';
     await applyDisplay(s);
     if(!s.mumu&&s.views.length>1&&s.images.find(i=>i.name===s.avd)?.api===35){
@@ -562,7 +621,8 @@ async function start(s,req){
     }
     if(!s.mumu)await addScreens(s);
     s.phase='install';
-    await install(s,file);
+    await install(s,app);
+    await allowBackground(s,app,adb);
     s.phase='launch';
     for(const view of s.views){
       try{await launchOn(s,view,app,view.slot>0)}
@@ -582,7 +642,9 @@ async function closeSession(s){
     s.video?.kill();
     s.tasks?.stop();
     if(s.touch&&!s.touch.destroyed)s.touch.end();
-    stopInput(s);s.channel?.destroy();
+    stopInput(s);
+    if(s.finishingInput)await Promise.race([s.finishingInput,delay(1500)]);
+    s.channel?.destroy();
     if(s.views.length>1)await clearDisplays(s).catch(()=>{s.shutdownFailed=true});
     if(s.shutdown)await s.shutdown().catch(()=>{s.shutdownFailed=true});
     if(s.child&&!s.exited){
@@ -673,11 +735,14 @@ export async function handle(req,res,path){
   res.setHeader('Cache-Control','no-store');
   const id=req.headers['x-session'];
   if(!/^[a-f0-9-]{36}$/.test(id))return res.writeHead(403).end();
+  if(path==='adapters')return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(await hostAdapters()));
   if(path==='engine'){
     res.setHeader('X-Android-Displays','4');
     try{
       const setup=await tools(true);
+      if(!setup.mumu&&process.platform==='win32')res.setHeader('X-Package-Archives','1');
       if(setup.installed)res.setHeader('X-Installed-Apis',JSON.stringify(setup.installed));
+      if(setup.tap)res.setHeader('X-Bridge-Ready','1');
       if(setup.images)res.setHeader('X-Preview-Images',JSON.stringify(setup.images));
       return res.end(setup.mumu?'MuMu':'Google Android Emulator')}
     catch{const sdk=await readFile(new URL('../android.local.json',import.meta.url),'utf8').then(raw=>JSON.parse(raw).sdk).catch(()=>null);
@@ -688,18 +753,17 @@ export async function handle(req,res,path){
     if(current)return res.writeHead(409).end('busy');
     const size=Number(req.headers['content-length']);
     if(!(size>0&&size<=limit))return res.writeHead(400).end('apk');
-    let profile,views,avd,audio;
+    let profile,views,avd,audio,requested;
     try {
       const o=JSON.parse(req.headers['x-options']??'{}');
+      requested={adapter:o.adapter,keepActive:o.keepActive===true,vulkanOff:o.vulkanOff===true,adbRoot:o.adbRoot,bridge:o.bridge,testNumber:o.testNumber};
       profile=androidProfile(req.headers['x-screen'],req.headers['x-performance'],o);
-      if(![15,30,60].includes(o.fps??60))throw Error('profile');
+      if(![15,30,60,90,120].includes(o.fps??60))throw Error('profile');
       audio=o.audio===true;profile.fps=o.fps??60;avd=o.avd??'device-preview';
       if(typeof avd!=='string')throw Error('profile');
-      const peers=o.peers??[];
-      if(!Array.isArray(peers)||peers.length>3||new Set([profile.id,...peers]).size!==peers.length+1)throw Error('profile');
-      views=[profile,...peers.map(k=>androidProfile(k,'light',typeof k==='string'&&k.startsWith('custom')?o.customPeers?.[k]:undefined))].map((profile,slot)=>({profile,slot,id:slot?null:0}));
+      views=[profile,...peerProfiles(profile.id,o)].map((profile,slot)=>({profile,slot,id:slot?null:0}));
     }catch {return res.writeHead(400).end('profile')}
-    const s=current={id,profile,views,avd,audio,serial:'emulator-5580',phase:'setup',last:Date.now(),cancel:new AbortController()};
+    const s=current={id,profile,views,avd,audio,requested,serial:'emulator-5580',phase:'setup',last:Date.now(),cancel:new AbortController()};
     s.watch=setInterval(()=>{if(Date.now()-s.last>90000||(s.exited&&s.phase!=='boot'))void closeSession(s)},5000);
     res.on('close',()=>{if(!res.writableEnded)void closeSession(s)});
     try{
@@ -709,7 +773,7 @@ export async function handle(req,res,path){
       return res.end(s.mumu?'MuMu':'Google Android Emulator');
     }catch(err){
       await closeSession(s);
-      return res.writeHead(400).end(s.shutdownFailed?'shutdown':['busy','profile'].includes(err.message)?err.message:s.phase);
+      return res.writeHead(400).end(s.shutdownFailed?'shutdown':['archive','busy','profile'].includes(err.message)?err.message:s.phase);
     }
   }
   const s=current;
@@ -723,7 +787,12 @@ export async function handle(req,res,path){
         const match=row.match(/^Display id (\d+): .*?real (\d+) x (\d+)/);
         if(!match)continue;
         const view=s.views.find(v=>v.id===Number(match[1]));
-        if(view)view.size={width:Number(match[2]),height:Number(match[3])};
+        if(view){
+          const width=Number(match[2]),height=Number(match[3]);
+          const previous=view.size??view.profile;
+          if(previous.width!==width||previous.height!==height)view.retryAfter=0;
+          view.size={width,height};
+        }
       }
       const main=s.views[0].size;
       if(main)res.setHeader('X-Guest-Size',main.width+'x'+main.height);
@@ -734,6 +803,7 @@ export async function handle(req,res,path){
   const slot=Number(req.headers['x-slot']??0);
   const v=s.views[slot];
   if(!Number.isInteger(slot)||!v)return res.writeHead(400).end('profile');
+  if(['inspect','files','import','export'].includes(path))return devAction(path,s,req,res,adb);
   if(path==='audio'&&s.audio)return streamAudio(s,res);
   if(path==='mic')return micPacket(s,req,res);
   if(path==='mic-stop'){stopInput(s);return res.writeHead(204).end()}
@@ -741,7 +811,7 @@ export async function handle(req,res,path){
     try{
       const result=await replaceApp(s,v,req);
       if(result)return res.end(JSON.stringify(result));
-    }catch(e){return res.writeHead(400).end(e.message==='conflict'?'conflict':'install')}
+    }catch(e){return res.writeHead(400).end(['archive','conflict'].includes(e.message)?e.message:'install')}
     return res.writeHead(409).end('busy');
   }
   if(path==='video'&&slot===0)return video(s,res);
@@ -757,7 +827,7 @@ export async function handle(req,res,path){
           res.setHeader('X-Preview-Fast','1');
         }catch(error){
           if(s.closing)throw error;
-          guard(s);v.retryAfter=Date.now()+30000;
+          guard(s);v.retryAfter=Date.now()+(error.message==='rotation'?3000:30000);
         }
       }
       png??=await screenshot(s,v);

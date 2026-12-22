@@ -20,6 +20,11 @@ for (const arg of process.argv.slice(2)) {
   }
   trusted.add(origin.origin);
 }
+const androidAssets = new Map([
+  ['/apk.webmanifest', ['apk.webmanifest','application/manifest+json']],
+  ['/apk-192.png', ['apk-192.png','image/png']],
+  ['/apk-512.png', ['apk-512.png','image/png']]
+]);
 const assets = new Map([
   ['/changelog.md', ['../docs/CHANGELOG.md','text/plain']],
   ['/android-profiles.mjs', ['android-profiles.mjs','text/javascript']],
@@ -222,10 +227,13 @@ async function serve(req, res) {
       const data = JSON.stringify(monitor);
       return res.writeHead(200, { ...security, 'Content-Type': 'application/json' }).end(data);
     }
-    const asset = assets.get(pathname);
+    const asset = assets.get(pathname) ?? (mobile && androidAssets.get(pathname));
     if (asset && (req.method === 'GET' || req.method === 'HEAD')) {
       const [file, type] = asset;
-      const content = await readFile(new URL(file, import.meta.url));
+      let content = await readFile(new URL(file, import.meta.url));
+      if(mobile && file==='index.html'){
+        content=content.toString('utf8').replace('</head>', '<link rel="manifest" href="/apk.webmanifest"></head>');
+      }
       return res.writeHead(200, { ...headers, 'Content-Type': type + '; charset=utf-8' })
         .end(req.method === 'HEAD' ? undefined : content);
     }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {screens,performanceModes,androidProfile,googleArguments,touchPixels,isPreviewAvd} from './preview/android-profiles.mjs';
+import {peerProfiles,screens,performanceModes,androidProfile,googleArguments,touchPixels,isPreviewAvd} from './preview/android-profiles.mjs';
 
 test('screen geometry, input mapping and Google launch arguments',()=>{
   assert.equal(screens.size,30);
@@ -94,4 +94,22 @@ test('stream touch compatibility checks the emulator, architecture and native si
   assert.equal(verifiedInput(version,cfg.replace('x86_64','arm64'),profile),false);
   assert.equal(verifiedInput(version,cfg,{width:1664,height:768}),false);
   assert.equal(verifiedInput(version,'',profile),false);
+});
+
+test('secondary display rotation swaps px and dp per slot and leaves the presets intact',()=>{
+  for (const [key,base] of screens) {
+    const [p]=peerProfiles('custom',{peers:[key],rotatedPeers:[key]});
+    assert.deepEqual([p.width,p.height,p.dpWidth,p.dpHeight,p.dpi],
+      [base.height,base.width,base.dpHeight,base.dpWidth,base.dpi]);
+    assert.deepEqual(touchPixels([0,0,1,1],p),[0,0,base.height-1,base.width-1]);
+    assert.deepEqual(peerProfiles('custom',{peers:[key]})[0],androidProfile(key));
+  }
+  const [a,b]=peerProfiles('pixel-9',{peers:['iphone-16','custom-fold'],rotatedPeers:['custom-fold'],
+    customPeers:{'custom-fold':{width:1200,height:1600,dpi:320}}});
+  assert.deepEqual(a,androidProfile('iphone-16'));
+  assert.deepEqual([b.width,b.height,b.dpWidth,b.dpHeight],[1600,1200,800,600]);
+  for(const rotatedPeers of [true,'iphone-16',['pixel-9'],['iphone-16','iphone-16']]){
+    assert.throws(()=>peerProfiles('pixel-9',{peers:['iphone-16','ipad-mini'],rotatedPeers}),/profile/);
+  }
+  assert.throws(()=>peerProfiles('pixel-9',{peers:['pixel-9']}),/profile/);
 });

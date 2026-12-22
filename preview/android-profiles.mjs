@@ -20,9 +20,26 @@ export function androidProfile(screen='galaxy-s25-ultra', mode='light', options=
     || width*height>4500000 || Math.max(width,height)>3.5*Math.min(width,height)
     || !Number.isInteger(dpi) || dpi<120 || dpi>640 || Math.min(width,height)*160/dpi<240
     || ![2,4,6,8].includes(cores) || ![2048,3072,4096,6144,8192].includes(memoryMB)
-    || !['auto','host','software'].includes(gpu)) throw Error('profile');
+    || !['auto','host','software','swiftshader','swangle','lavapipe'].includes(gpu)) throw Error('profile');
   return {...base,width,height,dpi,cores,memoryMB,gpu,mode,
     dpWidth:Math.round(width*160/dpi),dpHeight:Math.round(height*160/dpi)};
+}
+
+// Rotate the virtual display itself. Keep the preset immutable for the other slots.
+export function peerProfiles(primary, {peers = [], rotatedPeers = [], customPeers}) {
+  if (!Array.isArray(peers) || peers.length > 3 || new Set([primary, ...peers]).size !== peers.length + 1 ||
+      !Array.isArray(rotatedPeers) || rotatedPeers.length > peers.length ||
+      new Set(rotatedPeers).size !== rotatedPeers.length || rotatedPeers.some(key => !peers.includes(key))) {
+    throw Error('profile');
+  }
+  return peers.map(key => {
+    if (typeof key !== 'string') throw Error('profile');
+    const custom = key.startsWith('custom') ? customPeers?.[key] : undefined;
+    const p = androidProfile(key, 'light', custom);
+    return rotatedPeers.includes(key)
+      ? {...p, width:p.height, height:p.width, dpWidth:p.dpHeight, dpHeight:p.dpWidth}
+      : p;
+  });
 }
 
 export function googleArguments({cores,memoryMB,gpu}) {

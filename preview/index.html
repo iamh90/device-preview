@@ -93,20 +93,22 @@
   <section class="panel catalog-panel" aria-label="选择设备">
     <div class="catalog-head">
       <div id="groups" class="groups" role="group" aria-label="设备分类"></div>
-      <button id="toggle-catalog" type="button" class="meta-btn" aria-expanded="true" aria-controls="catalog-body">收起设备</button>
+      <span id="selection-status" class="subtle" role="status"></span>
       <div class="catalog-meta">
         <label class="sr" for="device-search">筛选机型</label>
         <div class="search-field"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
           <input id="device-search" class="device-search" type="search" placeholder="搜索机型或尺寸" autocomplete="off">
         </div>
-        <span id="selection-status" class="subtle" role="status"></span>
       </div>
     </div>
-    <div id="catalog-body" class="catalog-body">
-      <div id="device-cards" class="device-cards" role="group" aria-label="机型和视口"></div>
-      <p id="search-empty" class="subtle search-empty" hidden>没有匹配的机型，换个关键词试试。</p>
+    <div id="catalog-body" hidden>
+      <div id="brand-options" role="group" hidden></div>
+      <div class="catalog-body">
+        <div id="device-cards" class="device-cards" role="group" aria-label="机型和视口"></div>
+        <p id="search-empty" class="subtle search-empty" hidden>没有匹配的机型，换个关键词试试。</p>
+      </div>
     </div>
-    <button id="more-devices" type="button" aria-controls="device-cards" aria-expanded="false" hidden>展开更多</button>
+    <button id="more-devices" type="button" aria-controls="catalog-body" aria-expanded="false" aria-label="展开设备"></button>
   </section>
 
   <main id="stage" aria-label="项目预览" tabindex="0"><div class="canvas-tools"><button type="button" id="canvas-reset" title="还原画布缩放 (Ctrl+0)" hidden></button></div><div id="canvas-extent"><div id="board"><p id="no-device">选择上方机型开始预览</p></div></div></main>
