@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">多端尺寸预览</h1>
-<p align="center">在电脑上并排对比最多四个屏幕尺寸。滚动、输入或点击一次，就能看到同一网页在各屏幕上的变化。用尺校准后，还能按手机实物大小预览。</p>
+<p align="center">在电脑上并排预览同一网页的手机、平板和桌面布局。操作一次，就能对比最多四种尺寸，找出意外换行的标题或被挤出屏幕的按钮。</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
@@ -8,42 +8,53 @@
   <a href="https://github.com/iamh90/device-preview/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/iamh90/device-preview/total"></a>
 </p>
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a></p>
-<p align="center"><strong><a href="https://github.com/iamh90/device-preview/archive/refs/heads/main.zip">下载最新版 ZIP</a></strong>　·　<a href="#快速开始">快速开始</a>　·　<a href="https://github.com/iamh90/device-preview/issues">反馈问题</a></p>
-
-![两台设备同步输入与点击，随后移动一台设备并演示用尺校准。](docs/demo.webp)
-
-<p align="center"><a href="docs/preview.png">查看静态图</a> · <a href="https://github.com/iamh90/device-preview/releases">正式版本</a></p>
-
-**网页预览**只需 Node.js，可独立运行，也能作为 Codex 或 Antigravity 技能使用。**[安卓预览](USAGE.md#本机安卓预览)** 另需专用的安卓模拟器和 ADB 调试工具。请使用可信安装包，支持多任务的应用最多可在四块屏幕上对比。停止后清除会话数据。
+<p align="center"><strong><a href="https://github.com/iamh90/device-preview/archive/refs/heads/main.zip">下载源码 ZIP</a></strong>　·　<a href="#快速开始">快速开始</a>　·　<a href="https://github.com/iamh90/device-preview/issues">反馈问题</a></p>
 
 ## 可以用它做什么
 
-- **实物尺寸** — 对照 30 个手机、折叠屏和平板预设，分别查看亮屏和机身大小。
-- **同步操作** — 在一台设备上输入、点击或滚动，对比其他设备上同一本机页面的响应。
-- **自由画布** — 独立摆放每台设备，也能并排检查最高 4K 的桌面视口。
-- **智能助手技能** — 在 Codex 或 Antigravity 中打开当前项目，也可以独立运行。
+- **对比布局**　从 30 种手机、折叠屏和平板预设中挑选设备，和最高 4K 的桌面窗口自由排列。
+- **同步操作**　在一边输入、点击或滚动，打开同一本机网页的其他窗口会同步响应。所有窗口共用同一个浏览器内核，浏览器兼容性还需在目标设备上验证。
+- **核对大小**　用尺校准显示器后，按实物尺寸查看手机屏幕和机身。想把所有设备放进窗口时，点「全部适应」。
+
+### 示例 · 在两块屏幕上同时试用一个表单
+
+动图里的两个窗口打开了同一个测试网页。在一个窗口输入 **Morning walk**，另一个窗口也会显示这段文字。点一次 **Save walk**，两边的按钮都会变成 **Saved**，方便对照保存后的布局。
+
+![在一个预览窗口输入并保存，两个窗口同时显示 Saved，随后演示移动设备和用尺校准。](docs/demo.webp)
+
+<p align="center"><a href="docs/preview.png">查看静态图</a> · <a href="https://github.com/iamh90/device-preview/releases">正式版本</a></p>
 
 ## 快速开始
 
-解压主分支 ZIP，在 `device-preview-main` 文件夹内打开终端。使用 Node.js 18 或更新版本，以及支持 Popover API 的新版浏览器。无需安装 npm 依赖。
+网页预览可独立运行，也能[作为 Codex 或 Antigravity 技能使用](#作为技能使用)。下载并解压主分支源码，在 `device-preview-main` 文件夹打开终端。需要 Node.js 18 或更新版本，以及支持弹出层接口（Popover API）的浏览器。无需安装 npm 依赖。
 
 ```sh
 node preview/server.mjs
 ```
 
-1. 浏览器打开 [本机预览器](http://127.0.0.1:5360/)。保留启动它的终端。
-2. 在另一个终端启动你的网页项目。展开预览器的设备列表，选到共两台设备，点击画布收起列表。
-3. 把项目地址（如 `http://localhost:5173/` ）粘贴到顶部，点「在 2 台打开」，再点「全部适应」。只选一台时，按钮显示「打开」。
-4. 在第一台设备上滚动，检查第二台是否跟随。
-5. 停止工具时在启动终端按 Ctrl+C。项目服务单独停止。
+1. 保持终端运行，打开[本机预览器](http://127.0.0.1:5360/)。右上角可切换简体中文、英语和韩语。
+2. 在另一个终端启动你的网页项目。没有现成网页时，可用下方的示例。
+3. 展开设备列表，保留一台手机，切到「平板」再选一台，点击画布收起列表。把网页地址粘贴到顶部，点「在 2 台打开」，再点「全部适应」。只选一台时，按钮显示「打开」。
+4. 滚动手机里的页面，检查平板是否跟随。结束时在两个终端分别按 Ctrl+C 停止服务。
 
 **表单只需提交一次时，请在填写前关闭「同步操作」。** 切换开关会重新加载预览页，未保存的输入可能丢失。
 
-没有现成网页时，另开一个终端执行下方命令，再把 http://127.0.0.1:5173/ 填入预览器。这个例子不会读取磁盘文件。
+<details>
+<summary>没有现成网页？试试会随宽度变色的示例</summary>
+
+在另一个终端运行下面的命令。它只在本机提供一个测试页，不读取磁盘文件。
 
 ```sh
 node -e "require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end('<style>body{height:240vh;font:24px system-ui;background:#edf4ff} @media(min-width:700px){body{background:#dbf7eb}}</style><h1>Device Preview</h1><p>Scroll to compare</p><footer style=margin-top:180vh>Done</footer>')}).listen(5173,'127.0.0.1')"
 ```
+
+把 `http://127.0.0.1:5173/` 填到预览器顶部。页面宽度小于 700 像素时是浅蓝色，达到 700 像素时变成浅绿色。在一边向下滚动到底，两边都应显示 **Done**。
+
+</details>
+
+### 可选的安卓预览
+
+[预览安卓应用](USAGE.md#本机安卓预览)需要专用的安卓模拟器和 ADB 调试工具。请只用可信的安装包。支持多任务的应用最多可在四块屏幕上对比，各屏共用同一台模拟器和应用数据。停止会话后会清除本次数据。
 
 ## 作为技能使用
 

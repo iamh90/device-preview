@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">Device Preview</h1>
-<p align="center">Compare a local site on up to four screens. Type, click or scroll once and watch each layout respond. Calibrate with a ruler to check a phone at actual size.</p>
+<p align="center">Check a responsive site at up to four screen sizes side by side. Interact once to spot a heading that wraps on a phone or a button that slips out of view.</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
@@ -8,36 +8,53 @@
   <a href="https://github.com/iamh90/device-preview/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/iamh90/device-preview/total"></a>
 </p>
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a></p>
-<p align="center"><strong><a href="https://github.com/iamh90/device-preview/archive/refs/heads/main.zip">Download latest ZIP</a></strong>　·　<a href="#quick-start">Quick start</a>　·　<a href="https://github.com/iamh90/device-preview/issues">Report an issue</a></p>
-
-![Two previews sync a note and a click, then one moves before ruler calibration.](docs/demo.webp)
-
-<p align="center"><a href="docs/preview.png">Static preview</a> · <a href="https://github.com/iamh90/device-preview/releases">Releases</a></p>
-
-**Web preview** runs with Node.js alone, either as a standalone tool or as a skill for Codex and Antigravity. **[Android preview](USAGE.md#本机安卓预览)** requires a dedicated Android Emulator and ADB. Use a trusted APK. Apps that support multiple tasks can run on up to four displays. Stopping clears the session.
+<p align="center"><strong><a href="https://github.com/iamh90/device-preview/archive/refs/heads/main.zip">Download source ZIP</a></strong>　·　<a href="#quick-start">Quick start</a>　·　<a href="https://github.com/iamh90/device-preview/issues">Report an issue</a></p>
 
 ## What you can test
 
-- **Physical size** — Check screen and body dimensions across 30 phone, foldable and tablet presets.
-- **Synchronized actions** — Type, click or scroll once and compare matching local pages.
-- **Free placement** — Move devices independently and compare them with a desktop viewport up to 4K.
-- **Agent skill** — Open the current project from Codex or Antigravity, or run the tool on its own.
+- **Layout** — Arrange any of 30 phone, foldable and tablet presets alongside a desktop viewport up to 4K.
+- **Interaction** — Type, click or scroll in one view and watch the same local page respond in the others. All views share one browser engine. Check browser compatibility on the target devices.
+- **Physical size** — Calibrate your monitor with a ruler to see the screen and body at actual size. Use **Fit all** to fit the devices in the window instead.
+
+### Try a form at two screen sizes
+
+In the demo, both views show the same test page. Type **Morning walk** in one and the text appears in both. Click **Save walk** once. Both buttons now read **Saved**, so you can compare the layouts after the change.
+
+![Typing and saving once updates both views. The demo also shows how to move a device and calibrate the monitor.](docs/demo.webp)
+
+<p align="center"><a href="docs/preview.png">Static preview</a> · <a href="https://github.com/iamh90/device-preview/releases">Releases</a></p>
 
 ## Quick start
 
-Extract the main branch ZIP and open a terminal in `device-preview-main`. Use Node.js 18+ and a modern browser with Popover support. No npm install required.
+Run the web preview on its own or as a skill in Codex or Antigravity. Extract the main branch ZIP and open a terminal in `device-preview-main`. You need Node.js 18+ and a browser with Popover API support. No npm install required.
 
 ```sh
 node preview/server.mjs
 ```
 
-1. Open [Device Preview](http://127.0.0.1:5360/) and keep the terminal running. Start your site in a second terminal.
-2. Expand the device list and select two devices in total. Paste the local site URL into the top bar and choose **Open on 2**, then **Fit all**. With one device the button reads **Open**.
-3. Scroll in one preview and watch the other follow. Press Ctrl+C in the preview terminal to stop the tool.
+1. Keep the terminal running and open [Device Preview](http://127.0.0.1:5360/). Choose English, Chinese or Korean at the top right. The browser remembers your choice.
+2. Start your site in a second terminal. If you don’t have one ready, try the sample below.
+3. Expand the device list. Keep one phone selected, switch to **Tablet** and add one tablet. Click the canvas to close the list. Paste the site URL into the top bar and choose **Open on 2**, then **Fit all**. With one device, the button reads **Open**.
+4. Scroll on the phone and check that the tablet follows. Press Ctrl+C in each terminal to stop the two servers.
 
 **Before filling out a form**, turn off **Sync** if a submission should run only once. Toggling Sync reloads the previews and can clear unsaved input.
 
-Use the language switcher at the top right for English, Chinese or Korean. The browser remembers your choice.
+<details>
+<summary>No site handy? Try a page that changes color with its width</summary>
+
+Run this command in a second terminal. It serves a local test page without reading files from disk.
+
+```sh
+node -e "require('node:http').createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end('<style>body{height:240vh;font:24px system-ui;background:#edf4ff} @media(min-width:700px){body{background:#dbf7eb}}</style><h1>Device Preview</h1><p>Scroll to compare</p><footer style=margin-top:180vh>Done</footer>')}).listen(5173,'127.0.0.1')"
+```
+
+Paste `http://127.0.0.1:5173/` into the top bar. The background is pale blue below 700 pixels wide and pale green at 700 pixels or more. Scroll to the bottom in one view. Both should show **Done**.
+
+</details>
+
+### Optional Android preview
+
+[Android preview](USAGE.md#本机安卓预览) requires a dedicated Android Emulator and ADB. Use only trusted APKs. Apps that support multiple tasks can run on up to four displays, all sharing one emulator and its app data. Stopping the session clears the session data.
 
 ## Size and placement
 
