@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">Device Preview</h1>
-<p align="center">Device Preview (多端尺寸预览) is a local responsive web testing tool and AI agent skill for Codex and Antigravity. Compare up to four devices and calibrate your monitor with a ruler to preview a phone at actual size.</p>
+<p align="center">Compare a local site on up to four screens. Type, click or scroll once and watch each layout respond. Calibrate with a ruler to check a phone at actual size.</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
@@ -14,7 +14,7 @@
 
 <p align="center"><a href="docs/preview.png">Static preview</a> · <a href="https://github.com/iamh90/device-preview/releases">Releases</a></p>
 
-Optional Android preview uses a dedicated Google Android Emulator and ADB. Open a trusted APK once and compare up to four displays when the app supports multiple tasks. Stopping discards session data. Web preview only needs Node.js. [Android SDK / AVD](USAGE.md)
+**Web preview** runs with Node.js alone, either as a standalone tool or as a skill for Codex and Antigravity. **[Android preview](USAGE.md#本机安卓预览)** requires a dedicated Android Emulator and ADB. Use a trusted APK. Apps that support multiple tasks can run on up to four displays. Stopping clears the session.
 
 ## What you can test
 
@@ -31,9 +31,13 @@ Extract the main branch ZIP and open a terminal in `device-preview-main`. Use No
 node preview/server.mjs
 ```
 
-[http://127.0.0.1:5360/](http://127.0.0.1:5360/)
+1. Open [Device Preview](http://127.0.0.1:5360/) and keep the terminal running. Start your site in a second terminal.
+2. Expand the device list and select two devices in total. Paste the local site URL into the top bar and choose **Open on 2**, then **Fit all**. With one device the button reads **Open**.
+3. Scroll in one preview and watch the other follow. Press Ctrl+C in the preview terminal to stop the tool.
 
-Start your own development server separately. Paste its URL into Device Preview, choose Open all, expand the device list and select a second device. Choose Fit all to compare layouts. The top-right button switches between English, Chinese and Korean and remembers your choice.
+**Before filling out a form**, turn off **Sync** if a submission should run only once. Toggling Sync reloads the previews and can clear unsaved input.
+
+Use the language switcher at the top right for English, Chinese or Korean. The browser remembers your choice.
 
 ## Size and placement
 
@@ -62,7 +66,7 @@ Run `node --test geometry.test.mjs display.test.mjs` to verify preset geometry a
 
 **How do I preview a website at actual phone size on a monitor?** Open Display, measure the reference line with a ruler and enter the measured length in millimeters. Select Actual size. Fit all scales the canvas to the window, so it may show a smaller device.
 
-**How do I test responsive layouts on multiple devices at once?** Start your local site, paste its URL into the top bar and choose Open all. Select a phone, foldable or tablet alongside a desktop viewport. Matching local pages sync by default. These previews share your browser engine, so check browser-specific behavior on real hardware.
+**How do I test responsive layouts on multiple devices at once?** Compare a phone, foldable or tablet alongside a desktop viewport. The top address bar targets all selected devices. An address inside a device changes just that view. Matching local pages sync by default and share the same browser engine. Verify browser-specific behavior on real hardware.
 
 ## Troubleshooting
 

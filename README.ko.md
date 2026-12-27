@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">Device Preview</h1>
-<p align="center">Device Preview는 로컬에서 반응형 웹을 테스트하는 도구입니다. 최대 네 기기를 비교하고 모니터를 자로 보정해 휴대폰의 실제 크기로 웹페이지를 볼 수 있습니다. Codex와 Antigravity 스킬로도 사용할 수 있습니다.</p>
+<p align="center">한 번의 입력이나 클릭으로 같은 페이지가 최대 네 개의 화면에서 어떻게 달라지는지 비교하세요. 모니터를 자로 보정하면 휴대폰의 실제 크기로도 볼 수 있습니다.</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
@@ -14,7 +14,7 @@
 
 <p align="center"><a href="docs/preview.png">정지 화면</a> · <a href="https://github.com/iamh90/device-preview/releases">릴리스</a></p>
 
-Android 미리보기에는 전용 Google Android Emulator와 ADB가 필요합니다. 멀티태스킹을 지원하는 신뢰할 수 있는 APK를 최대 4개 화면에서 비교합니다. 중지하면 세션 데이터가 삭제됩니다. 웹 미리보기에는 Node.js만 필요합니다. [Android SDK / AVD](USAGE.md)
+**웹 미리보기**는 Node.js만 있으면 단독으로 실행하거나 Codex와 Antigravity의 스킬로 사용할 수 있습니다. **[Android 미리보기](USAGE.md#本机安卓预览)**에는 전용 Android Emulator와 ADB가 필요합니다. 신뢰할 수 있는 APK만 사용하세요. 멀티태스킹을 지원하는 앱은 최대 네 화면에서 비교할 수 있습니다. 중지하면 세션 데이터가 삭제됩니다.
 
 ## 주요 기능
 
@@ -31,9 +31,13 @@ ZIP 압축을 풀고 `device-preview-main` 폴더에서 터미널을 여세요. 
 node preview/server.mjs
 ```
 
-[http://127.0.0.1:5360/](http://127.0.0.1:5360/)
+1. [미리보기](http://127.0.0.1:5360/)를 열고 오른쪽 위에서 한국어를 선택하세요. 다른 터미널에서 개발 서버를 실행하세요.
+2. 기기 목록을 펼쳐 총 두 대를 선택하고 상단에 로컬 주소를 붙여 넣으세요. **2대에서 열기**를 누른 뒤 **모두 맞춤**을 선택하세요. 한 대만 선택하면 **열기**로 표시됩니다.
+3. 한쪽에서 스크롤하면 다른 쪽도 따라옵니다. 종료하려면 미리보기 터미널에서 Ctrl+C를 누르세요.
 
-개발 서버를 별도로 실행하고 상단에 주소를 붙여 넣은 뒤 Open all을 누르세요. 기기 안에서 입력한 주소는 해당 기기에서만 열립니다. Expand에서 기기를 추가하고 Fit all로 비교하세요. 오른쪽 위에서 영어, 중국어, 한국어를 전환할 수 있습니다. Display에서 자로 보정하면 Actual size로 실물 크기를 볼 수 있습니다. In hand는 평소 손에 든 기기와 비슷하게 보이도록 배율을 저장합니다. 기기 위의 네 방향 화살표를 드래그해 이동하고 옆이나 아래쪽으로 크기를 조절합니다.
+**한 번만 제출해야 하는 양식**은 입력 전에 **동작 동기화**를 끄세요. 동기화 설정을 바꾸면 페이지가 새로고침되어 저장하지 않은 내용이 사라질 수 있습니다.
+
+기기 안에서 입력한 주소는 해당 기기에서만 열립니다. 디스플레이 설정에서 자로 보정하면 실제 크기로 볼 수 있습니다. 손에 든 크기는 평소 손에 든 기기와 비슷하게 보이도록 배율을 저장합니다. 기기 위의 네 방향 화살표를 드래그해 이동하고 옆이나 아래쪽으로 크기를 조절합니다.
 
 ## 동기화와 개인정보 보호
 

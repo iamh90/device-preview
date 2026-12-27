@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">多端尺寸预览</h1>
-<p align="center">多端尺寸预览（Device Preview）是本地响应式网页测试工具，也可作为 Codex 和 Antigravity 技能使用。最多同时对比四台设备，用尺校准显示器后，可按手机实际大小预览网页。</p>
+<p align="center">在电脑上并排对比最多四个屏幕尺寸。滚动、输入或点击一次，就能看到同一网页在各屏幕上的变化。用尺校准后，还能按手机实物大小预览。</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
@@ -14,7 +14,7 @@
 
 <p align="center"><a href="docs/preview.png">查看静态图</a> · <a href="https://github.com/iamh90/device-preview/releases">正式版本</a></p>
 
-安卓预览可选用专用的 Google 官方模拟器和 ADB。打开一次可信 APK，支持多任务的应用最多可在四块屏幕上对比。停止后清除会话数据。网页预览只需 Node.js。 [Android SDK / AVD](USAGE.md)
+**网页预览**只需 Node.js，可独立运行，也能作为 Codex 或 Antigravity 技能使用。**[安卓预览](USAGE.md#本机安卓预览)** 另需专用的安卓模拟器和 ADB 调试工具。请使用可信安装包，支持多任务的应用最多可在四块屏幕上对比。停止后清除会话数据。
 
 ## 可以用它做什么
 
@@ -32,10 +32,12 @@ node preview/server.mjs
 ```
 
 1. 浏览器打开 [本机预览器](http://127.0.0.1:5360/)。保留启动它的终端。
-2. 在另一个终端按你项目自己的说明启动开发服务器。把它输出的地址（例如 http://localhost:5173/ ）粘贴到工具顶部，点「全部打开」。
-3. 展开设备，选择两个机型，点画布收起列表。点击「全部适应」同时查看两台设备。
-4. 在第一台设备上滚动，检查第二台是否联动。点「同步开」可关闭联动。
+2. 在另一个终端启动你的网页项目。展开预览器的设备列表，选到共两台设备，点击画布收起列表。
+3. 把项目地址（如 `http://localhost:5173/` ）粘贴到顶部，点「在 2 台打开」，再点「全部适应」。只选一台时，按钮显示「打开」。
+4. 在第一台设备上滚动，检查第二台是否跟随。
 5. 停止工具时在启动终端按 Ctrl+C。项目服务单独停止。
+
+**表单只需提交一次时，请在填写前关闭「同步操作」。** 切换开关会重新加载预览页，未保存的输入可能丢失。
 
 没有现成网页时，另开一个终端执行下方命令，再把 http://127.0.0.1:5173/ 填入预览器。这个例子不会读取磁盘文件。
 
@@ -58,7 +60,7 @@ node -e "require('node:http').createServer((req,res)=>{res.setHeader('Content-Ty
 
 ## 如何让多台设备同步测试同一个网页？
 
-在顶部粘贴本机网页地址，点击「全部打开」，选择要对比的设备。保持同步开启，在其中一台滚动或输入，观察其他设备的布局变化。各设备共用当前浏览器内核，涉及 Safari 等特定浏览器的兼容性仍需实机验证。
+顶部地址栏控制所有已选设备，设备内的地址栏只控制这一台。用顶部地址栏打开同一本机网页，保持同步开启，在一台设备上输入或滚动即可对比其他设备的响应。各设备共用当前浏览器内核，涉及 Safari 等特定浏览器的兼容性仍需实机验证。
 
 ### 联动自己的线上测试站
 

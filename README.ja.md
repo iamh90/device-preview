@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.svg" alt="" width="68"></p>
 <h1 align="center">Device Preview</h1>
-<p align="center">Device Preview はローカルでレスポンシブデザインをテストできるツールです。最大 4 台を比較でき、定規でモニターを校正するとスマホの実寸で表示できます。Codex や Antigravity のスキルとしても使えます。</p>
+<p align="center">同じページを最大 4 つの画面で比較できます。入力、クリック、スクロールを同期し、モニターを定規で校正すればスマートフォンの実寸でも確認できます。</p>
 <p align="center">
   <a href="https://github.com/iamh90/device-preview/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/iamh90/device-preview"></a>
   <a href="LICENSE"><img alt="PolyForm Shield" src="https://img.shields.io/badge/license-PolyForm_Shield-435574"></a>
@@ -14,7 +14,7 @@
 
 <p align="center"><a href="docs/preview.png">静止画</a> · <a href="https://github.com/iamh90/device-preview/releases">リリース</a></p>
 
-Android プレビューには専用の Google Android Emulator と ADB を使用します。マルチタスク対応の信頼できる APK を最大4画面で比較できます。停止するとセッションデータが消去されます。ウェブプレビューには Node.js のみ必要です。 [Android SDK / AVD](USAGE.md)
+**ウェブプレビュー**は Node.js だけで動作し、Codex や Antigravity のスキルとしても使えます。**[Android プレビュー](USAGE.md#本机安卓预览)** には専用の Android Emulator と ADB が必要です。信頼できる APK を使ってください。マルチタスク対応アプリを最大 4 画面で比較できます。停止するとセッションデータが消去されます。
 
 ## 主な機能
 
@@ -31,9 +31,13 @@ ZIP を展開し、`device-preview-main` フォルダーで端末を開きます
 node preview/server.mjs
 ```
 
-[http://127.0.0.1:5360/](http://127.0.0.1:5360/)
+1. [プレビュー](http://127.0.0.1:5360/)を開きます。右上で英語・中国語・韓国語を選べます。ここでは英語を使います。別のターミナルで開発サーバーを起動します。
+2. 端末一覧を開き、合計 2 台を選びます。上部にローカル URL を貼り付け、**Open on 2**、**Fit all** の順に押します。1 台の場合は **Open** と表示されます。
+3. 片方をスクロールし、もう片方が追従することを確認します。終了するにはプレビュー側のターミナルで Ctrl+C を押します。
 
-開発サーバーを別途起動し、上部に URL を貼り付けて「Open all」を押します。端末内で入力した URL はその端末だけで開きます。Expand で端末を選び、Fit all で比較します。右上で英語・中国語・韓国語を切り替えられます。Display で定規を使って校正すると Actual size で実寸を確認できます。In hand では普段手に持ったときの見た目に合わせて倍率を保存できます。端末上部の四方向矢印をドラッグして移動し、側辺と下辺で拡大縮小します。
+**一度だけ送信するフォーム**は、入力前に **Sync** をオフにしてください。切り替えるとページが再読み込みされ、未保存の入力内容が失われることがあります。
+
+端末内で入力した URL はその端末だけで開きます。Display で定規を使って校正すると Actual size で実寸を確認できます。In hand では普段手に持ったときの見た目に合わせて倍率を保存できます。端末上部の四方向矢印をドラッグして移動し、側辺と下辺で拡大縮小します。
 
 ## 同期とプライバシー
 
